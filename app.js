@@ -29,6 +29,16 @@ var lastPublicPage = 'exercises';
 // Currently signed-in Supabase user object, or null if logged out.
 var currentUser = null;
 
+// Unit preference key (stays in localStorage)
+var UNIT_KEY = 'workoutUnit';
+
+// null = Add mode; a uuid string = Edit mode
+var editingId = null;
+
+// In-memory cache of entries — updated after every successful Supabase call
+// so startEdit() can look up an entry without an extra network round-trip.
+var cachedEntries = [];
+
 // True when the page was opened from an email confirmation redirect link
 var pendingEmailConfirm = location.hash.replace('#', '').indexOf('access_token=') === 0;
 
@@ -420,7 +430,12 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
 (async function () {
   // Apply saved unit preference before anything renders
   document.getElementById('unit').value = loadUnit();
-  renderSetRows(1, []);
+  var initialSets = parseInt(document.getElementById('numSets').value, 10);
+  if (!Number.isInteger(initialSets) || initialSets < 1 || initialSets > 30) {
+    initialSets = 1;
+    document.getElementById('numSets').value = 1;
+  }
+  renderSetRows(initialSets, []);
 
   // Check for an existing session
   var result = await supabaseClient.auth.getSession();
@@ -454,17 +469,6 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
 // =============================================================
 // -- Workout app --
 // =============================================================
-
-// -- Constants --
-const UNIT_KEY = 'workoutUnit';
-
-// -- State --
-// null = Add mode; a uuid string = Edit mode
-let editingId = null;
-
-// In-memory cache of entries — updated after every successful Supabase call
-// so startEdit() can look up an entry without an extra network round-trip.
-let cachedEntries = [];
 
 // -- Unit preference (stays in localStorage) --
 
@@ -820,7 +824,7 @@ function validateForm() {
 
   var rows = document.querySelectorAll('.set-row');
   if (rows.length !== numSets) {
-    showError('Sets must match the number of rows shown (1 to 30).');
+    showError('Please fill in reps and weight for every set.');
     return null;
   }
 
