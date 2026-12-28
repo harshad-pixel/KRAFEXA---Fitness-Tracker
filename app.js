@@ -304,7 +304,7 @@ function friendlyAuthError(message) {
   if (m.includes('unable to validate email address')) {
     return 'Please enter a valid email address.';
   }
-  return message;
+  return 'Something went wrong. Please try again.';
 }
 
 // Main submit handler — runs signIn or signUp depending on current mode
@@ -379,6 +379,11 @@ function handleAuthChange(user) {
     loadAndRender();
   } else {
     // User logged out or has no session
+    // Clear in-memory cache, form state, and displayed email
+    cachedEntries = [];
+    document.getElementById('userEmail').textContent = '';
+    cancelEdit();
+
     // Clear workout data from all list containers
     document.getElementById('entryList').innerHTML      = '';
     document.getElementById('entryListToday').innerHTML = '';
@@ -483,7 +488,7 @@ async function fetchEntries() {
     .order('created_at', { ascending: false });
 
   if (result.error) {
-    showError('Could not load workouts: ' + result.error.message);
+    showError('Could not load your workouts. Please try again.');
     return null;
   }
 
@@ -515,7 +520,7 @@ async function insertEntry(entry) {
     .single();
 
   if (result.error) {
-    showError('Could not save workout: ' + result.error.message);
+    showError('Could not save your workout. Please try again.');
     return null;
   }
 
@@ -543,7 +548,7 @@ async function updateEntry(id, fields) {
     .eq('id', id);
 
   if (result.error) {
-    showError('Could not update workout: ' + result.error.message);
+    showError('Could not update your workout. Please try again.');
     return false;
   }
   return true;
@@ -557,7 +562,7 @@ async function deleteEntryById(id) {
     .eq('id', id);
 
   if (result.error) {
-    showError('Could not delete workout: ' + result.error.message);
+    showError('Could not delete your workout. Please try again.');
     return false;
   }
   return true;
@@ -790,29 +795,53 @@ function hideError() {
   el.style.display = 'none';
 }
 
+// Allowed workout categories (must match database rules)
+const VALID_CATEGORIES = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Cardio', 'Other'];
+
 // Returns an array of { reps, weight } or null if validation fails.
 function validateForm() {
   var category = document.getElementById('category').value;
   var exercise = document.getElementById('exerciseName').value.trim();
-  var numSets  = parseInt(document.getElementById('numSets').value, 10);
+  var rawSets  = document.getElementById('numSets').value.trim();
+  var numSets  = Number(rawSets);
 
-  if (!category) { showError('Please select a category.'); return null; }
-  if (!exercise) { showError('Please enter an exercise name.'); return null; }
-  if (!numSets || numSets < 1) { showError('Please enter at least 1 set.'); return null; }
+  if (!category || VALID_CATEGORIES.indexOf(category) === -1) {
+    showError('Please select a valid category.');
+    return null;
+  }
+  if (!exercise || exercise.length > 80) {
+    showError('Exercise name must be between 1 and 80 characters.');
+    return null;
+  }
+  if (!rawSets || !Number.isInteger(numSets) || numSets < 1 || numSets > 30) {
+    showError('Sets must be a whole number from 1 to 30.');
+    return null;
+  }
 
   var rows = document.querySelectorAll('.set-row');
+  if (rows.length !== numSets) {
+    showError('Sets must match the number of rows shown (1 to 30).');
+    return null;
+  }
+
   var sets = [];
 
   for (var i = 0; i < rows.length; i++) {
-    var reps   = rows[i].querySelector('.input-reps').value;
-    var weight = rows[i].querySelector('.input-weight').value;
+    var repsRaw   = rows[i].querySelector('.input-reps').value.trim();
+    var weightRaw = rows[i].querySelector('.input-weight').value.trim();
+    var reps      = Number(repsRaw);
+    var weight    = Number(weightRaw);
 
-    if (!reps || !weight) {
-      showError('Set ' + (i + 1) + ': reps and weight are required.');
+    if (!repsRaw || !Number.isInteger(reps) || reps < 1 || reps > 999) {
+      showError('Set ' + (i + 1) + ': reps must be a whole number from 1 to 999.');
+      return null;
+    }
+    if (!weightRaw || !Number.isFinite(weight) || weight < 0 || weight > 2000) {
+      showError('Set ' + (i + 1) + ': weight must be a number from 0 to 2000.');
       return null;
     }
 
-    sets.push({ reps: Number(reps), weight: Number(weight) });
+    sets.push({ reps: reps, weight: weight });
   }
 
   return sets;
@@ -873,10 +902,20 @@ document.getElementById('workoutForm').addEventListener('submit', async function
 // Cancel button
 document.getElementById('cancelBtn').addEventListener('click', cancelEdit);
 
-// Regenerate set rows when the sets count changes
+// Regenerate set rows when the sets count changes (clamped to 1..30)
 document.getElementById('numSets').addEventListener('input', function () {
-  var count = parseInt(this.value, 10);
-  if (!count || count < 1) { return; }
+  var raw = this.value.trim();
+  if (!raw) { return; }
+
+  var count = Number(raw);
+  if (!Number.isFinite(count) || !Number.isInteger(count)) { return; }
+
+  if (count < 1 || count > 30) {
+    showError('Sets must be a whole number from 1 to 30.');
+    return;
+  }
+
+  hideError();
   var preserved = collectSetValues();
   renderSetRows(count, preserved);
 });
