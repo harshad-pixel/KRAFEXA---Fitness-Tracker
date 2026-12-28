@@ -29,6 +29,36 @@ var lastPublicPage = 'exercises';
 // Currently signed-in Supabase user object, or null if logged out.
 var currentUser = null;
 
+// True when the page was opened from an email confirmation redirect link
+var pendingEmailConfirm = location.hash.replace('#', '').indexOf('access_token=') === 0;
+
+// Helper: returns true for Supabase auth redirect hashes (#access_token=... or #error=...)
+function isAuthHash(hash) {
+  return hash.indexOf('access_token=') === 0 || hash.indexOf('error=') === 0;
+}
+
+// Show a brief floating banner message (used after email confirmation redirects)
+function showConfirmNotice(msg, isError) {
+  var existing = document.getElementById('authNoticeBanner');
+  if (existing) { existing.remove(); }
+
+  var banner = document.createElement('div');
+  banner.id = 'authNoticeBanner';
+  banner.textContent = msg;
+  banner.style.cssText =
+    'position:fixed;top:4.25rem;right:1.5rem;z-index:400;' +
+    'padding:0.75rem 1rem;border-radius:8px;font-size:0.875rem;font-weight:600;' +
+    'box-shadow:0 4px 16px rgba(0,0,0,0.12);' +
+    (isError
+      ? 'background:#fff5f5;color:#c53030;border:1px solid #fed7d7;'
+      : 'background:#ebf8ff;color:#2b6cb0;border:1px solid #bee3f8;');
+  document.body.appendChild(banner);
+
+  setTimeout(function () {
+    if (banner.parentNode) { banner.remove(); }
+  }, 5000);
+}
+
 // =============================================================
 // -- Navigation --
 // =============================================================
@@ -37,6 +67,11 @@ var currentUser = null;
 // and URL hash. If the page is protected and the user is logged out,
 // open the auth popup instead (page content stays hidden).
 function navigateTo(page) {
+  // Ignore Supabase auth redirect hashes so they aren't treated as page names
+  if (isAuthHash(page)) {
+    return;
+  }
+
   // Fall back to a safe default for unknown or empty hashes
   if (PAGE_IDS.indexOf(page) === -1) {
     page = 'exercises';
@@ -78,7 +113,9 @@ function navigateTo(page) {
 
 // Handle browser back/forward and direct hash edits
 window.addEventListener('hashchange', function () {
-  navigateTo(location.hash.replace('#', ''));
+  var h = location.hash.replace('#', '');
+  if (isAuthHash(h)) { return; }
+  navigateTo(h);
 });
 
 // =============================================================
@@ -291,7 +328,13 @@ document.getElementById('authSubmitBtn').addEventListener('click', async functio
   if (authMode === 'login') {
     result = await supabaseClient.auth.signInWithPassword({ email: email, password: password });
   } else {
-    result = await supabaseClient.auth.signUp({ email: email, password: password });
+    result = await supabaseClient.auth.signUp({
+      email: email,
+      password: password,
+      options: {
+        emailRedirectTo: window.location.origin + window.location.pathname
+      }
+    });
   }
 
   // Restore button text to match current mode (in case of error)
@@ -351,6 +394,17 @@ function handleAuthChange(user) {
 
 // Supabase listener — fires on every auth event and once on page load
 supabaseClient.auth.onAuthStateChange(function (event, session) {
+  var hash = location.hash.replace('#', '');
+
+  if (event === 'SIGNED_IN' && session && (pendingEmailConfirm || hash.indexOf('access_token=') === 0)) {
+    pendingEmailConfirm = false;
+    history.replaceState(null, '', window.location.pathname + window.location.search + '#log');
+    authDestinationPage = 'log';
+    handleAuthChange(session.user);
+    showConfirmNotice('Email confirmed. You are logged in.', false);
+    return;
+  }
+
   handleAuthChange(session ? session.user : null);
 });
 
@@ -373,7 +427,14 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
   // Decide the starting page
   var hash = location.hash.replace('#', '');
 
-  if (!hash) {
+  if (hash.indexOf('error=') === 0) {
+    // Expired or already-used email confirmation link
+    history.replaceState(null, '', window.location.pathname + window.location.search + '#exercises');
+    navigateTo('exercises');
+    showConfirmNotice('That link has expired or was already used. Please log in or sign up again.', true);
+  } else if (hash.indexOf('access_token=') === 0) {
+    // Leave hash intact until supabase-js finishes restoring the session
+  } else if (!hash) {
     // No hash: always open Exercises
     navigateTo('exercises');
   } else {
