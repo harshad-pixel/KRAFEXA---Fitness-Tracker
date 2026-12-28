@@ -54,24 +54,31 @@ a {
 
 .topbar-nav {
   display: flex;
-  gap: 1rem;
-  padding: 0.5rem;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .topbar-link {
   font-size: 0.875rem;
-  font-weight: 500;
-  color: #000000;
-  background-color: #d1e5ff;
-  padding: 0.3rem 1rem;
+  font-weight: 600;
+  color: #4a5568;
+  background-color: transparent;
+  padding: 0.45rem 0.95rem;
   border-radius: 8px;
-  transition: background 0.15s;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.topbar-link:hover { 
-  color: #000000;
-  background-color: #a1caff;
- }
+.topbar-link:hover {
+  color: #2b6cb0;
+  background-color: #edf2f7;
+}
+
+.topbar-link.active,
+.topbar-link:focus-visible {
+  color: #2b6cb0;
+  background-color: #ebf8ff;
+  outline: none;
+}
 
 /* Profile button + dropdown */
 .topbar-profile {
