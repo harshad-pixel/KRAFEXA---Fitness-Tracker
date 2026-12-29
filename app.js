@@ -116,8 +116,8 @@ function navigateTo(page) {
     }
   });
 
-  // Highlight the matching sidebar link
-  document.querySelectorAll('.sidebar-link').forEach(function (link) {
+  // Highlight the matching sidebar link and mobile bottom-nav link
+  document.querySelectorAll('.sidebar-link, .bottom-nav-link').forEach(function (link) {
     link.classList.toggle('active', link.dataset.page === page);
   });
 
@@ -185,6 +185,49 @@ document.addEventListener('click', function (e) {
     btn.setAttribute('aria-expanded', 'false');
   }
 });
+
+// =============================================================
+// -- Mobile hamburger menu (< 900px) --
+// =============================================================
+
+var mobileMenuBtn = document.getElementById('mobileMenuBtn');
+var mobileMenu    = document.getElementById('mobileMenu');
+
+function closeMobileMenu() {
+  if (!mobileMenu || !mobileMenuBtn) { return; }
+  mobileMenu.hidden = true;
+  mobileMenuBtn.setAttribute('aria-expanded', 'false');
+}
+
+if (mobileMenuBtn && mobileMenu) {
+  mobileMenuBtn.addEventListener('click', function () {
+    var open = !mobileMenu.hidden;
+    mobileMenu.hidden = open;
+    mobileMenuBtn.setAttribute('aria-expanded', String(!open));
+  });
+
+  // Close when clicking any link inside the menu
+  mobileMenu.querySelectorAll('.mobile-menu-link').forEach(function (link) {
+    link.addEventListener('click', closeMobileMenu);
+  });
+
+  // Close on outside click
+  document.addEventListener('click', function (e) {
+    if (!mobileMenu.hidden &&
+        !mobileMenu.contains(e.target) &&
+        e.target !== mobileMenuBtn &&
+        !mobileMenuBtn.contains(e.target)) {
+      closeMobileMenu();
+    }
+  });
+
+  // Close on Escape key
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !mobileMenu.hidden) {
+      closeMobileMenu();
+    }
+  });
+}
 
 // Log out
 document.getElementById('logoutBtn').addEventListener('click', async function () {
@@ -819,6 +862,7 @@ function renderSetRows(count, preserved) {
     repsInput.className   = 'input-reps';
     repsInput.placeholder = 'Reps';
     repsInput.min         = '1';
+    repsInput.setAttribute('inputmode', 'numeric');
     repsInput.value       = (preserved[i] && preserved[i].reps) ? preserved[i].reps : '';
 
     var weightInput       = document.createElement('input');
@@ -827,6 +871,7 @@ function renderSetRows(count, preserved) {
     weightInput.placeholder = 'Weight';
     weightInput.min         = '0';
     weightInput.step        = '0.5';
+    weightInput.setAttribute('inputmode', 'decimal');
     weightInput.value       = (preserved[i] && preserved[i].weight) ? preserved[i].weight : '';
 
     row.appendChild(lbl);

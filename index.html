@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://ntxqwojhsaxubquhdfzi.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>KRAFEXA - Fitness Tracker</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -26,6 +26,25 @@
           <a href="#help" class="topbar-link">Help</a>
         </nav>
       </div>
+
+      <!-- Mobile hamburger button (hidden on desktop >= 900px) -->
+      <button type="button" id="mobileMenuBtn" class="mobile-menu-btn"
+              aria-label="Toggle menu" aria-expanded="false" aria-controls="mobileMenu">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+      </button>
+
+      <!-- Mobile dropdown menu panel (hidden on desktop and when closed) -->
+      <nav id="mobileMenu" class="mobile-menu" aria-label="Secondary navigation" hidden>
+        <a href="#home" class="mobile-menu-link">Home</a>
+        <a href="#log" class="mobile-menu-link">Workouts</a>
+        <a href="#progress" class="mobile-menu-link">Progress</a>
+        <a href="#help" class="mobile-menu-link">Help</a>
+      </nav>
 
       <!-- Right corner: "Log in" button (logged out) OR profile dropdown (logged in) -->
       <div class="topbar-profile">
@@ -203,6 +222,55 @@
 
       </main><!-- /mainContent -->
     </div><!-- /pageBody -->
+
+    <!-- Fixed bottom navigation bar (mobile only, < 900px) -->
+    <nav id="bottomNav" class="bottom-nav" aria-label="Main navigation">
+      <a href="#log" class="bottom-nav-link" data-page="log">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+        <span>Log</span>
+      </a>
+      <a href="#today" class="bottom-nav-link" data-page="today">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+        <span>Today</span>
+      </a>
+      <a href="#history" class="bottom-nav-link" data-page="history">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <polyline points="12 7 12 12 15 15" />
+        </svg>
+        <span>History</span>
+      </a>
+      <a href="#exercises" class="bottom-nav-link" data-page="exercises">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 7v10" />
+          <path d="M18 7v10" />
+          <path d="M3 10v4" />
+          <path d="M21 10v4" />
+          <line x1="6" y1="12" x2="18" y2="12" />
+        </svg>
+        <span>Exercises</span>
+      </a>
+      <a href="#settings" class="bottom-nav-link" data-page="settings">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+        <span>Settings</span>
+      </a>
+    </nav>
 
   </div><!-- /appScreen -->
 
