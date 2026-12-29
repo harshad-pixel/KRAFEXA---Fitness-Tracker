@@ -1294,6 +1294,7 @@ function renderTodaySkeleton() {
   var statsRow  = document.getElementById('todayStatsRow');
   if (statsRow) { statsRow.hidden = true; }
   if (!container) { return; }
+  container.classList.remove('today-groups-grid');
   container.innerHTML = '';
 
   for (var i = 0; i < 3; i++) {
@@ -1320,6 +1321,7 @@ function renderTodayError() {
   var statsRow  = document.getElementById('todayStatsRow');
   if (statsRow) { statsRow.hidden = true; }
   if (!container) { return; }
+  container.classList.remove('today-groups-grid');
   container.innerHTML = '';
 
   var banner = document.createElement('div');
@@ -1348,6 +1350,7 @@ function renderTodayPage(entries) {
 
   // Empty state
   if (!entries || entries.length === 0) {
+    container.classList.remove('today-groups-grid');
     if (statsRow) { statsRow.hidden = true; }
 
     var empty = document.createElement('div');
@@ -1436,6 +1439,7 @@ function renderTodayPage(entries) {
   }
 
   // Group entries by category in fixed order
+  container.classList.add('today-groups-grid');
   var grouped = {};
   entries.forEach(function (entry) {
     var cat = (VALID_CATEGORIES.indexOf(entry.category) !== -1) ? entry.category : 'Other';
