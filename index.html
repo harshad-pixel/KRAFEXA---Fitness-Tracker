@@ -87,60 +87,125 @@
 
         <!-- == Log workout == -->
         <section id="page-log" class="page" data-page="log" hidden>
+          <div class="log-page-header">
+            <h1>Log workout</h1>
+            <p class="log-page-date" id="logTodayDate"></p>
+          </div>
+
           <div class="log-layout">
 
             <!-- Form column -->
             <div class="log-form-col">
-              <h1>Log Workout</h1>
-              <form id="workoutForm" novalidate>
+              <div class="log-card">
+                <form id="workoutForm" novalidate>
 
-                <div class="form-group">
-                  <label for="category">Category</label>
-                  <select id="category">
-                    <option value="">Select category</option>
-                    <option value="Chest">Chest</option>
-                    <option value="Back">Back</option>
-                    <option value="Legs">Legs</option>
-                    <option value="Shoulders">Shoulders</option>
-                    <option value="Arms">Arms</option>
-                    <option value="Core">Core</option>
-                    <option value="Cardio">Cardio</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
+                  <!-- Category chips (synced to visually hidden #category select) -->
+                  <div class="form-group log-section">
+                    <label for="category">Category</label>
+                    <select id="category" class="log-sr-only" tabindex="-1" aria-hidden="true">
+                      <option value="">Select category</option>
+                      <option value="Chest">Chest</option>
+                      <option value="Back">Back</option>
+                      <option value="Legs">Legs</option>
+                      <option value="Shoulders">Shoulders</option>
+                      <option value="Arms">Arms</option>
+                      <option value="Core">Core</option>
+                      <option value="Cardio">Cardio</option>
+                      <option value="Other">Other</option>
+                    </select>
+                    <div class="log-chips" id="logCategoryChips" role="group" aria-label="Category">
+                      <button type="button" class="log-chip" data-value="Chest" aria-pressed="false">Chest</button>
+                      <button type="button" class="log-chip" data-value="Back" aria-pressed="false">Back</button>
+                      <button type="button" class="log-chip" data-value="Legs" aria-pressed="false">Legs</button>
+                      <button type="button" class="log-chip" data-value="Shoulders" aria-pressed="false">Shoulders</button>
+                      <button type="button" class="log-chip" data-value="Arms" aria-pressed="false">Arms</button>
+                      <button type="button" class="log-chip" data-value="Core" aria-pressed="false">Core</button>
+                      <button type="button" class="log-chip" data-value="Cardio" aria-pressed="false">Cardio</button>
+                      <button type="button" class="log-chip" data-value="Other" aria-pressed="false">Other</button>
+                    </div>
+                  </div>
 
-                <div class="form-group">
-                  <label for="exerciseName">Exercise</label>
-                  <input type="text" id="exerciseName" maxlength="80" placeholder="e.g. Bench Press" />
-                </div>
+                  <!-- Exercise input with search icon -->
+                  <div class="form-group log-section">
+                    <label for="exerciseName">Exercise</label>
+                    <div class="log-search-wrap">
+                      <svg class="log-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                           stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                           aria-hidden="true">
+                        <circle cx="11" cy="11" r="8" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                      </svg>
+                      <input type="text" id="exerciseName" maxlength="80" placeholder="e.g. Bench Press" />
+                    </div>
+                  </div>
 
-                <div class="form-group">
-                  <label for="unit">Unit</label>
-                  <select id="unit">
-                    <option value="kg">kg</option>
-                    <option value="lbs">lbs</option>
-                  </select>
-                </div>
+                  <!-- Unit toggle + Sets stepper row -->
+                  <div class="log-controls-row log-section">
+                    <div class="form-group">
+                      <label for="unit">Unit</label>
+                      <select id="unit" class="log-sr-only" tabindex="-1" aria-hidden="true">
+                        <option value="kg">kg</option>
+                        <option value="lbs">lbs</option>
+                      </select>
+                      <div class="log-segmented" id="logUnitToggle" role="group" aria-label="Unit">
+                        <button type="button" class="log-seg-btn" data-value="kg" aria-pressed="true">kg</button>
+                        <button type="button" class="log-seg-btn" data-value="lbs" aria-pressed="false">lbs</button>
+                      </div>
+                    </div>
 
-                <div class="form-group">
-                  <label for="numSets">Sets</label>
-                  <input type="number" id="numSets" value="1" min="1" max="30" />
-                </div>
+                    <div class="form-group">
+                      <label for="numSets">Sets</label>
+                      <div class="log-stepper">
+                        <button type="button" class="log-stepper-btn" id="logSetsMinus" aria-label="Decrease sets">&minus;</button>
+                        <input type="number" id="numSets" value="1" min="1" max="30" inputmode="numeric" />
+                        <button type="button" class="log-stepper-btn" id="logSetsPlus" aria-label="Increase sets">+</button>
+                      </div>
+                    </div>
+                  </div>
 
-                <div id="setsContainer"></div>
+                  <!-- Set rows -->
+                  <div class="log-section">
+                    <div class="log-sets-header">
+                      <span>Set</span>
+                      <span>Reps</span>
+                      <span>Weight</span>
+                    </div>
+                    <div id="setsContainer" class="log-sets-scroll"></div>
+                  </div>
 
-                <p class="error-msg" id="errorMsg"></p>
+                  <!-- Validation error banner (above buttons) -->
+                  <div class="log-error-banner" id="logErrorBanner" role="alert" hidden>
+                    <svg class="log-error-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                         aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                    <p class="error-msg" id="errorMsg"></p>
+                  </div>
 
-                <button type="submit" class="btn-save" id="submitBtn">Save</button>
-                <button type="button" class="btn-cancel" id="cancelBtn">Cancel</button>
+                  <!-- Saved confirmation notice -->
+                  <p class="log-saved-notice" id="logSavedNotice" role="status" aria-live="polite" hidden></p>
 
-              </form>
+                  <!-- Sticky actions bar on mobile -->
+                  <div class="log-actions-bar">
+                    <div class="log-actions">
+                      <button type="submit" class="btn-save" id="submitBtn">Save</button>
+                      <button type="button" class="btn-cancel" id="cancelBtn">Cancel</button>
+                    </div>
+                  </div>
+
+                </form>
+              </div>
             </div><!-- /log-form-col -->
 
             <!-- Today's entries column -->
             <div class="log-today-col">
-              <h2>Today's workouts</h2>
-              <div id="todayInLog"></div>
+              <div class="log-card log-today-card">
+                <h2 class="log-today-heading">Today's workouts</h2>
+                <div id="todayInLog"></div>
+              </div>
             </div>
 
           </div><!-- /log-layout -->

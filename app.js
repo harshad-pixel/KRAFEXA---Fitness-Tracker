@@ -674,8 +674,20 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
 // =============================================================
 
 (async function () {
+  // Display today's formatted date under the Log workout title
+  var logDateEl = document.getElementById('logTodayDate');
+  if (logDateEl) {
+    logDateEl.textContent = new Date().toLocaleDateString('en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long'
+    });
+  }
+
   // Apply saved unit preference before anything renders
   document.getElementById('unit').value = loadUnit();
+  syncUnitToggle();
+  syncCategoryChips();
   var initialSets = parseInt(document.getElementById('numSets').value, 10);
   if (!Number.isInteger(initialSets) || initialSets < 1 || initialSets > 30) {
     initialSets = 1;
@@ -847,6 +859,7 @@ function collectSetValues() {
 function renderSetRows(count, preserved) {
   preserved = preserved || [];
   const container = document.getElementById('setsContainer');
+  var currentUnit = document.getElementById('unit').value || 'kg';
   container.innerHTML = '';
 
   for (var i = 0; i < count; i++) {
@@ -854,8 +867,8 @@ function renderSetRows(count, preserved) {
     row.className = 'set-row';
 
     var lbl       = document.createElement('span');
-    lbl.className   = 'set-label';
-    lbl.textContent = 'Set ' + (i + 1);
+    lbl.className   = 'set-label set-badge';
+    lbl.textContent = String(i + 1);
 
     var repsInput       = document.createElement('input');
     repsInput.type        = 'number';
@@ -863,30 +876,118 @@ function renderSetRows(count, preserved) {
     repsInput.placeholder = 'Reps';
     repsInput.min         = '1';
     repsInput.setAttribute('inputmode', 'numeric');
+    repsInput.setAttribute('aria-label', 'Set ' + (i + 1) + ' reps');
     repsInput.value       = (preserved[i] && preserved[i].reps) ? preserved[i].reps : '';
+
+    var weightWrap = document.createElement('div');
+    weightWrap.className = 'log-weight-wrap';
 
     var weightInput       = document.createElement('input');
     weightInput.type        = 'number';
     weightInput.className   = 'input-weight';
-    weightInput.placeholder = 'Weight';
+    weightInput.placeholder = '0';
     weightInput.min         = '0';
     weightInput.step        = '0.5';
     weightInput.setAttribute('inputmode', 'decimal');
+    weightInput.setAttribute('aria-label', 'Set ' + (i + 1) + ' weight');
     weightInput.value       = (preserved[i] && preserved[i].weight) ? preserved[i].weight : '';
+
+    var unitSuffix = document.createElement('span');
+    unitSuffix.className   = 'log-weight-unit';
+    unitSuffix.textContent = currentUnit;
+
+    weightWrap.appendChild(weightInput);
+    weightWrap.appendChild(unitSuffix);
 
     row.appendChild(lbl);
     row.appendChild(repsInput);
-    row.appendChild(weightInput);
+    row.appendChild(weightWrap);
     container.appendChild(row);
   }
 }
+
+// -- Log page UI helpers (synced to existing form controls) --
+
+function syncCategoryChips() {
+  var value = document.getElementById('category').value;
+  document.querySelectorAll('#logCategoryChips .log-chip').forEach(function (chip) {
+    var active = chip.dataset.value === value;
+    chip.classList.toggle('active', active);
+    chip.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function syncUnitToggle() {
+  var value = document.getElementById('unit').value;
+  document.querySelectorAll('#logUnitToggle .log-seg-btn').forEach(function (btn) {
+    var active = btn.dataset.value === value;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  // Update unit suffix inside rendered set rows
+  document.querySelectorAll('#setsContainer .log-weight-unit').forEach(function (el) {
+    el.textContent = value;
+  });
+}
+
+var savedNoticeTimer = null;
+function showSavedNotice() {
+  var el = document.getElementById('logSavedNotice');
+  if (!el) { return; }
+  el.textContent = 'Saved';
+  el.hidden = false;
+  if (savedNoticeTimer) { clearTimeout(savedNoticeTimer); }
+  savedNoticeTimer = setTimeout(function () {
+    el.hidden = true;
+    el.textContent = '';
+  }, 2000);
+}
+
+// Wire category chips → hidden #category select
+document.querySelectorAll('#logCategoryChips .log-chip').forEach(function (chip) {
+  chip.addEventListener('click', function () {
+    var sel = document.getElementById('category');
+    sel.value = this.dataset.value;
+    sel.dispatchEvent(new Event('change'));
+  });
+});
+
+document.getElementById('category').addEventListener('change', syncCategoryChips);
+
+// Wire unit segmented toggle → hidden #unit select
+document.querySelectorAll('#logUnitToggle .log-seg-btn').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var sel = document.getElementById('unit');
+    sel.value = this.dataset.value;
+    sel.dispatchEvent(new Event('change'));
+  });
+});
+
+// Wire sets stepper buttons → #numSets input (1 to 30)
+document.getElementById('logSetsMinus').addEventListener('click', function () {
+  var input = document.getElementById('numSets');
+  var current = parseInt(input.value, 10);
+  if (!Number.isInteger(current)) { current = 1; }
+  var next = Math.max(1, current - 1);
+  input.value = next;
+  input.dispatchEvent(new Event('input'));
+});
+
+document.getElementById('logSetsPlus').addEventListener('click', function () {
+  var input = document.getElementById('numSets');
+  var current = parseInt(input.value, 10);
+  if (!Number.isInteger(current)) { current = 1; }
+  var next = Math.min(30, current + 1);
+  input.value = next;
+  input.dispatchEvent(new Event('input'));
+});
 
 // -- Rendering --
 
 // Fetches entries from Supabase and populates all three list containers:
 //   #entryList      — History page (all entries)
 //   #entryListToday — Today page  (today only)
-//   #todayInLog     — Log page sidebar (today only, no edit/delete)
+//   #todayInLog     — Log page sidebar (today only, compact cards with Edit/Delete icons)
 // Called after login and after every successful write.
 async function loadAndRender() {
   var entries = await fetchEntries();
@@ -897,7 +998,89 @@ async function loadAndRender() {
 
   var todayEntries = entries.filter(function (e) { return e.date === todayISO(); });
   renderList(todayEntries, 'entryListToday', true);
-  renderList(todayEntries, 'todayInLog', false);
+  renderTodayInLog(todayEntries);
+}
+
+// Render the redesigned compact workout cards in the #log right-hand panel
+function renderTodayInLog(entries) {
+  var container = document.getElementById('todayInLog');
+  if (!container) { return; }
+  container.innerHTML = '';
+
+  if (!entries || entries.length === 0) {
+    var empty = document.createElement('p');
+    empty.className   = 'log-empty-state';
+    empty.textContent = 'No workouts yet today. Log your first set.';
+    container.appendChild(empty);
+    return;
+  }
+
+  entries.forEach(function (entry) {
+    var card = document.createElement('div');
+    card.className = 'log-entry-card';
+
+    var top = document.createElement('div');
+    top.className = 'log-entry-top';
+
+    var info = document.createElement('div');
+    info.className = 'log-entry-info';
+
+    var title = document.createElement('div');
+    title.className   = 'log-entry-title';
+    title.textContent = entry.exercise;
+
+    var pill = document.createElement('span');
+    pill.className   = 'log-cat-pill log-cat-' + entry.category.toLowerCase();
+    pill.textContent = entry.category;
+
+    info.appendChild(title);
+    info.appendChild(pill);
+
+    var actions = document.createElement('div');
+    actions.className = 'log-entry-actions';
+
+    var editBtn = document.createElement('button');
+    editBtn.type      = 'button';
+    editBtn.className = 'log-icon-btn';
+    editBtn.setAttribute('aria-label', 'Edit ' + entry.exercise);
+    editBtn.innerHTML =
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M12 20h9" />' +
+      '<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>';
+    editBtn.addEventListener('click', function () { startEdit(entry.id); });
+
+    var deleteBtn = document.createElement('button');
+    deleteBtn.type      = 'button';
+    deleteBtn.className = 'log-icon-btn log-icon-btn-delete';
+    deleteBtn.setAttribute('aria-label', 'Delete ' + entry.exercise);
+    deleteBtn.innerHTML =
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<polyline points="3 6 5 6 21 6" />' +
+      '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />' +
+      '<path d="M10 11v6" /><path d="M14 11v6" /></svg>';
+    deleteBtn.addEventListener('click', function () { deleteEntry(entry.id); });
+
+    actions.appendChild(editBtn);
+    actions.appendChild(deleteBtn);
+
+    top.appendChild(info);
+    top.appendChild(actions);
+    card.appendChild(top);
+
+    var chips = document.createElement('div');
+    chips.className = 'log-set-chips';
+    entry.sets.forEach(function (s) {
+      var chip = document.createElement('span');
+      chip.className   = 'log-set-chip';
+      chip.textContent = s.reps + ' x ' + s.weight + ' ' + entry.unit;
+      chips.appendChild(chip);
+    });
+    card.appendChild(chips);
+
+    container.appendChild(card);
+  });
 }
 
 // Groups entries by date and renders them into containerId.
@@ -1006,6 +1189,8 @@ function startEdit(id) {
   document.getElementById('unit').value         = entry.unit;
   document.getElementById('numSets').value      = entry.sets.length;
 
+  syncCategoryChips();
+  syncUnitToggle();
   renderSetRows(entry.sets.length, entry.sets);
 
   document.getElementById('submitBtn').textContent   = 'Update';
@@ -1020,6 +1205,8 @@ function cancelEdit() {
   document.getElementById('workoutForm').reset();
   document.getElementById('unit').value    = loadUnit();
   document.getElementById('numSets').value = 1;
+  syncCategoryChips();
+  syncUnitToggle();
   renderSetRows(1, []);
   document.getElementById('submitBtn').textContent   = 'Save';
   document.getElementById('cancelBtn').style.display = 'none';
@@ -1036,15 +1223,19 @@ async function deleteEntry(id) {
 // -- Validation --
 
 function showError(msg) {
-  var el = document.getElementById('errorMsg');
+  var el     = document.getElementById('errorMsg');
+  var banner = document.getElementById('logErrorBanner');
   el.textContent   = msg;
   el.style.display = 'block';
+  if (banner) { banner.hidden = false; }
 }
 
 function hideError() {
-  var el = document.getElementById('errorMsg');
+  var el     = document.getElementById('errorMsg');
+  var banner = document.getElementById('logErrorBanner');
   el.textContent   = '';
   el.style.display = 'none';
+  if (banner) { banner.hidden = true; }
 }
 
 // Allowed workout categories (must match database rules)
@@ -1128,6 +1319,7 @@ document.getElementById('workoutForm').addEventListener('submit', async function
 
     if (!ok) { return; }
     cancelEdit();
+    showSavedNotice();
   } else {
     var saved = await insertEntry({
       date:     todayISO(),
@@ -1145,7 +1337,10 @@ document.getElementById('workoutForm').addEventListener('submit', async function
     document.getElementById('workoutForm').reset();
     document.getElementById('unit').value    = unit;
     document.getElementById('numSets').value = 1;
+    syncCategoryChips();
+    syncUnitToggle();
     renderSetRows(1, []);
+    showSavedNotice();
   }
 
   await loadAndRender();
@@ -1172,7 +1367,8 @@ document.getElementById('numSets').addEventListener('input', function () {
   renderSetRows(count, preserved);
 });
 
-// Remember unit choice immediately when changed
+// Remember unit choice immediately when changed and keep toggle synced
 document.getElementById('unit').addEventListener('change', function () {
   saveUnit(this.value);
+  syncUnitToggle();
 });

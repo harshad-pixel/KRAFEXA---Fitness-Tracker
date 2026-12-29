@@ -1491,6 +1491,551 @@ select:focus {
   }
 }
 
+/* =============================================================
+   Log workout page redesign (scoped to #page-log)
+   ============================================================= */
+
+/* Visually hidden native selects kept as source of truth */
+.log-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.log-page-header {
+  margin-bottom: 1.25rem;
+}
+
+.log-page-header h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #2d3748;
+  margin-bottom: 0.2rem;
+}
+
+.log-page-date {
+  font-size: 0.9rem;
+  color: #718096;
+}
+
+#page-log .log-layout {
+  grid-template-columns: minmax(20rem, 30rem) 1fr;
+  gap: 1.5rem;
+  align-items: flex-start;
+}
+
+.log-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 1.25rem;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+}
+
+#page-log .log-section {
+  margin-bottom: 1.25rem;
+}
+
+#page-log .form-group {
+  margin-bottom: 0;
+}
+
+#page-log label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #718096;
+  margin-bottom: 0.15rem;
+}
+
+/* Category chips */
+.log-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.log-chip {
+  padding: 0.45rem 0.9rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #4a5568;
+  background: #edf2f7;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.log-chip:hover {
+  background: #e2e8f0;
+  color: #2d3748;
+}
+
+.log-chip.active {
+  background: #4299e1;
+  color: #ffffff;
+  border-color: #3182ce;
+}
+
+.log-chip:focus-visible {
+  outline: 2px solid #2b6cb0;
+  outline-offset: 2px;
+}
+
+/* Exercise input with search icon */
+.log-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.log-search-icon {
+  position: absolute;
+  left: 0.85rem;
+  color: #a0aec0;
+  pointer-events: none;
+}
+
+#page-log #exerciseName {
+  padding: 0.75rem 0.85rem 0.75rem 2.6rem;
+  border: 1.5px solid #cbd5e0;
+  border-radius: 10px;
+  font-size: 1rem;
+  background: #f8fafc;
+}
+
+#page-log #exerciseName:focus {
+  background: #ffffff;
+  border-color: #4299e1;
+  box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.2);
+}
+
+/* Unit toggle + Sets stepper side by side */
+.log-controls-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.log-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #edf2f7;
+  border-radius: 10px;
+  padding: 0.2rem;
+  gap: 0.2rem;
+}
+
+.log-seg-btn {
+  padding: 0.55rem 0.5rem;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #4a5568;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.log-seg-btn.active {
+  background: #ffffff;
+  color: #2b6cb0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+.log-seg-btn:focus-visible {
+  outline: 2px solid #2b6cb0;
+  outline-offset: 2px;
+}
+
+/* Sets stepper */
+.log-stepper {
+  display: grid;
+  grid-template-columns: 2.75rem 1fr 2.75rem;
+  align-items: center;
+  border: 1.5px solid #cbd5e0;
+  border-radius: 10px;
+  background: #f8fafc;
+  overflow: hidden;
+}
+
+.log-stepper-btn {
+  height: 100%;
+  min-height: 2.6rem;
+  font-family: inherit;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #2b6cb0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.log-stepper-btn:hover {
+  background: #ebf8ff;
+}
+
+.log-stepper-btn:focus-visible {
+  outline: 2px solid #2b6cb0;
+  outline-offset: -2px;
+}
+
+#page-log #numSets {
+  text-align: center;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-weight: 700;
+  padding: 0.45rem 0.25rem;
+  box-shadow: none;
+}
+
+#page-log #numSets:focus-visible {
+  outline: 2px solid #2b6cb0;
+  outline-offset: -2px;
+}
+
+/* Set rows header & scrollable list */
+.log-sets-header {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr 1fr;
+  gap: 0.6rem;
+  padding: 0 0 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #a0aec0;
+}
+
+.log-sets-header span:first-child {
+  text-align: center;
+}
+
+#page-log .log-sets-scroll {
+  max-height: 18rem;
+  overflow-y: auto;
+  margin-bottom: 0;
+  padding-right: 0.15rem;
+}
+
+#page-log .set-row {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr 1fr;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.55rem 0;
+  margin-bottom: 0;
+  border-bottom: 1px solid #edf2f7;
+}
+
+#page-log .set-row:last-child {
+  border-bottom: none;
+}
+
+#page-log .set-badge {
+  width: 1.85rem;
+  height: 1.85rem;
+  margin: 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #ebf8ff;
+  color: #2b6cb0;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+#page-log .input-reps,
+#page-log .input-weight {
+  border: 1.5px solid #cbd5e0;
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 0.55rem 0.65rem;
+}
+
+#page-log .input-reps:focus,
+#page-log .input-weight:focus {
+  background: #ffffff;
+  border-color: #4299e1;
+  box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.2);
+}
+
+.log-weight-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+#page-log .log-weight-wrap .input-weight {
+  padding-right: 2.4rem;
+}
+
+.log-weight-unit {
+  position: absolute;
+  right: 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #a0aec0;
+  pointer-events: none;
+}
+
+/* Error banner inside card above buttons */
+.log-error-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  background: #fff5f5;
+  border: 1px solid #feb2b2;
+  border-radius: 10px;
+  padding: 0.65rem 0.85rem;
+  margin-bottom: 0.85rem;
+  color: #c53030;
+}
+
+.log-error-banner[hidden] {
+  display: none;
+}
+
+.log-error-icon {
+  flex-shrink: 0;
+  margin-top: 0.05rem;
+}
+
+#page-log .error-msg {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #c53030;
+  line-height: 1.4;
+}
+
+/* Saved green notice */
+.log-saved-notice {
+  background: #f0fff4;
+  border: 1px solid #9ae6b4;
+  color: #276749;
+  border-radius: 10px;
+  padding: 0.55rem 0.85rem;
+  margin-bottom: 0.85rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.log-saved-notice[hidden] {
+  display: none;
+}
+
+/* Action buttons */
+.log-actions {
+  display: flex;
+  gap: 0.65rem;
+}
+
+#page-log .btn-save {
+  flex: 1;
+  min-height: 48px;
+  font-weight: 700;
+  background: #4299e1;
+  border-radius: 10px;
+}
+
+#page-log .btn-cancel {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 6.5rem;
+  min-height: 48px;
+  padding: 0 1.25rem;
+  background: #ffffff;
+  color: #4a5568;
+  border: 1.5px solid #cbd5e0;
+  border-radius: 10px;
+  margin-top: 0;
+}
+
+#page-log .btn-cancel:hover {
+  background: #f7fafc;
+  color: #2d3748;
+}
+
+/* Today's workouts panel (right column on desktop) */
+.log-today-heading {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #2d3748;
+  margin-bottom: 1rem;
+}
+
+.log-empty-state {
+  font-size: 0.9rem;
+  color: #718096;
+  text-align: center;
+  padding: 2rem 1rem;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e0;
+  border-radius: 10px;
+}
+
+.log-entry-card {
+  border: 1px solid #edf2f7;
+  border-radius: 10px;
+  padding: 0.85rem 0.95rem;
+  background: #f8fafc;
+  margin-bottom: 0.7rem;
+}
+
+.log-entry-card:last-child {
+  margin-bottom: 0;
+}
+
+.log-entry-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+}
+
+.log-entry-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.log-entry-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #2d3748;
+  word-break: break-word;
+}
+
+/* Colored category pills */
+.log-cat-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: #edf2f7;
+  color: #4a5568;
+}
+
+.log-cat-chest     { background: #ebf8ff; color: #2b6cb0; }
+.log-cat-back      { background: #e6fffa; color: #285e61; }
+.log-cat-legs      { background: #faf5ff; color: #6b46c1; }
+.log-cat-shoulders { background: #fffaf0; color: #c05621; }
+.log-cat-arms      { background: #fff5f7; color: #b83280; }
+.log-cat-core      { background: #f0fff4; color: #276749; }
+.log-cat-cardio    { background: #fff5f5; color: #c53030; }
+.log-cat-other     { background: #edf2f7; color: #4a5568; }
+
+.log-entry-actions {
+  display: flex;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.log-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  color: #4a5568;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.log-icon-btn:hover {
+  background: #ebf8ff;
+  color: #2b6cb0;
+  border-color: #bee3f8;
+}
+
+.log-icon-btn-delete:hover {
+  background: #fff5f5;
+  color: #c53030;
+  border-color: #feb2b2;
+}
+
+.log-icon-btn:focus-visible {
+  outline: 2px solid #2b6cb0;
+  outline-offset: 2px;
+}
+
+.log-set-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.log-set-chip {
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #4a5568;
+  border-radius: 6px;
+  padding: 0.2rem 0.5rem;
+}
+
+/* Mobile overrides for the redesigned Log workout page */
+@media (max-width: 899px) {
+  #page-log .log-layout {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+
+  .log-chip,
+  .log-seg-btn,
+  .log-stepper-btn,
+  .log-icon-btn {
+    min-height: 44px;
+  }
+
+  .log-icon-btn {
+    min-width: 44px;
+  }
+
+  #page-log #exerciseName,
+  #page-log #numSets,
+  #page-log .input-reps,
+  #page-log .input-weight {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  /* Sticky buttons bar at bottom of form card, above mobile bottom nav */
+  .log-actions-bar {
+    position: sticky;
+    bottom: calc(4.25rem + env(safe-area-inset-bottom));
+    background: #ffffff;
+    padding-top: 0.65rem;
+    padding-bottom: 0.25rem;
+    margin-top: 0.5rem;
+    border-top: 1px solid #edf2f7;
+    z-index: 20;
+  }
+}
+
 [hidden] {
   display: none !important;
 }
