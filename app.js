@@ -688,15 +688,16 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
 // =============================================================
 
 (async function () {
-  // Display today's formatted date under the Log workout title
+  // Display today's formatted date under the Log workout and Today titles
+  var formattedToday = new Date().toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long'
+  });
   var logDateEl = document.getElementById('logTodayDate');
-  if (logDateEl) {
-    logDateEl.textContent = new Date().toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long'
-    });
-  }
+  if (logDateEl) { logDateEl.textContent = formattedToday; }
+  var todayDateEl = document.getElementById('todayPageDate');
+  if (todayDateEl) { todayDateEl.textContent = formattedToday; }
 
   // Apply saved unit preference before anything renders
   document.getElementById('category').value = '';
@@ -1162,7 +1163,7 @@ function showSavedNotice(msg) {
 function rerenderAllListsFromCache() {
   renderList(cachedEntries, 'entryList', true);
   var todayEntries = cachedEntries.filter(function (e) { return e.date === todayISO(); });
-  renderList(todayEntries, 'entryListToday', true);
+  renderTodayPage(todayEntries);
   renderTodayInLog(todayEntries);
 }
 
@@ -1227,19 +1228,357 @@ document.getElementById('logSetsPlus').addEventListener('click', function () {
 
 // Fetches entries from Supabase and populates all three list containers:
 //   #entryList      — History page (all entries)
-//   #entryListToday — Today page  (today only)
-//   #todayInLog     — Log page sidebar (today only, compact cards with Edit/Delete icons)
+//   #entryListToday — Today page  (redesigned stats + grouped cards)
+//   #todayInLog     — Log page sidebar (today only, grouped compact cards)
 // Called after login and after every successful write.
 async function loadAndRender() {
+  renderTodaySkeleton();
+
   var entries = await fetchEntries();
-  if (entries === null) { return; }
+  if (entries === null) {
+    renderTodayError();
+    return;
+  }
   cachedEntries = entries;
 
   renderList(entries, 'entryList', true);
 
   var todayEntries = entries.filter(function (e) { return e.date === todayISO(); });
-  renderList(todayEntries, 'entryListToday', true);
+  renderTodayPage(todayEntries);
   renderTodayInLog(todayEntries);
+}
+
+// -- Today page (#today) helpers & renderer --
+
+function formatTotalTime(totalSeconds) {
+  var total = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  if (total >= 3600) {
+    var hrs  = Math.floor(total / 3600);
+    var mins = Math.floor((total % 3600) / 60);
+    return hrs + 'h ' + String(mins).padStart(2, '0') + 'm';
+  }
+  var m = Math.floor(total / 60);
+  var s = total % 60;
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+function getEntryTypeLabel(entry) {
+  var kind = (entry.sets && entry.sets[0] && entry.sets[0].kind) ? entry.sets[0].kind : 'strength';
+  if (kind === 'bodyweight') { return 'Bodyweight'; }
+  if (kind === 'timed')      { return 'Timed'; }
+  if (kind === 'cardio')     { return 'Cardio'; }
+  return 'Strength';
+}
+
+function buildEntryMiniSummary(entry) {
+  var sets = entry.sets || [];
+  var kind = (sets[0] && sets[0].kind) ? sets[0].kind : 'strength';
+  var setWord = sets.length === 1 ? 'set' : 'sets';
+
+  if (kind === 'bodyweight') {
+    var totalReps = sets.reduce(function (sum, s) { return sum + (Number(s.reps) || 0); }, 0);
+    return sets.length + ' ' + setWord + ' \u00B7 ' + totalReps + ' reps total';
+  }
+  if (kind === 'timed' || kind === 'cardio') {
+    var totalSecs = sets.reduce(function (sum, s) { return sum + (Number(s.seconds) || 0); }, 0);
+    return sets.length + ' ' + setWord + ' \u00B7 ' + formatTotalTime(totalSecs) + ' total';
+  }
+  var vol = sets.reduce(function (sum, s) {
+    return sum + ((Number(s.reps) || 0) * (Number(s.weight) || 0));
+  }, 0);
+  return sets.length + ' ' + setWord + ' \u00B7 ' + vol.toLocaleString() + ' ' + entry.unit + ' total';
+}
+
+function renderTodaySkeleton() {
+  var container = document.getElementById('entryListToday');
+  var statsRow  = document.getElementById('todayStatsRow');
+  if (statsRow) { statsRow.hidden = true; }
+  if (!container) { return; }
+  container.innerHTML = '';
+
+  for (var i = 0; i < 3; i++) {
+    var card = document.createElement('div');
+    card.className = 'today-skeleton-card';
+    card.setAttribute('aria-hidden', 'true');
+
+    var l1 = document.createElement('div');
+    l1.className = 'today-skeleton-line med';
+    var l2 = document.createElement('div');
+    l2.className = 'today-skeleton-line short';
+    var l3 = document.createElement('div');
+    l3.className = 'today-skeleton-line full';
+
+    card.appendChild(l1);
+    card.appendChild(l2);
+    card.appendChild(l3);
+    container.appendChild(card);
+  }
+}
+
+function renderTodayError() {
+  var container = document.getElementById('entryListToday');
+  var statsRow  = document.getElementById('todayStatsRow');
+  if (statsRow) { statsRow.hidden = true; }
+  if (!container) { return; }
+  container.innerHTML = '';
+
+  var banner = document.createElement('div');
+  banner.className = 'today-error-banner';
+  banner.setAttribute('role', 'alert');
+
+  var msg = document.createElement('span');
+  msg.textContent = 'Could not load your workouts. Please try again.';
+
+  var retryBtn = document.createElement('button');
+  retryBtn.type        = 'button';
+  retryBtn.className   = 'today-retry-btn';
+  retryBtn.textContent = 'Try again';
+  retryBtn.addEventListener('click', function () { loadAndRender(); });
+
+  banner.appendChild(msg);
+  banner.appendChild(retryBtn);
+  container.appendChild(banner);
+}
+
+function renderTodayPage(entries) {
+  var container = document.getElementById('entryListToday');
+  var statsRow  = document.getElementById('todayStatsRow');
+  if (!container) { return; }
+  container.innerHTML = '';
+
+  // Empty state
+  if (!entries || entries.length === 0) {
+    if (statsRow) { statsRow.hidden = true; }
+
+    var empty = document.createElement('div');
+    empty.className = 'today-empty-state';
+    empty.innerHTML =
+      '<svg class="today-empty-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<rect x="3" y="4" width="18" height="18" rx="2" />' +
+      '<line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" />' +
+      '<line x1="3" y1="10" x2="21" y2="10" /></svg>';
+
+    var emptyTitle = document.createElement('p');
+    emptyTitle.className   = 'today-empty-title';
+    emptyTitle.textContent = 'Nothing logged today yet';
+
+    var emptySub = document.createElement('p');
+    emptySub.className   = 'today-empty-sub';
+    emptySub.textContent = 'Log your first set to see your day here';
+
+    var emptyBtn = document.createElement('a');
+    emptyBtn.href        = '#log';
+    emptyBtn.className   = 'today-cta-btn';
+    emptyBtn.textContent = 'Log workout';
+
+    empty.appendChild(emptyTitle);
+    empty.appendChild(emptySub);
+    empty.appendChild(emptyBtn);
+    container.appendChild(empty);
+    return;
+  }
+
+  // Compute 4 summary stats
+  var totalSets = 0;
+  var volKg = 0;
+  var volLbs = 0;
+  var hasStrengthKg = false;
+  var hasStrengthLbs = false;
+  var totalSeconds = 0;
+
+  entries.forEach(function (entry) {
+    var sets = entry.sets || [];
+    totalSets += sets.length;
+
+    sets.forEach(function (s) {
+      var kind = s.kind || 'strength';
+      if (kind === 'strength') {
+        var v = (Number(s.reps) || 0) * (Number(s.weight) || 0);
+        if (entry.unit === 'lbs') {
+          volLbs += v;
+          hasStrengthLbs = true;
+        } else {
+          volKg += v;
+          hasStrengthKg = true;
+        }
+      } else if (kind === 'timed' || kind === 'cardio') {
+        totalSeconds += (Number(s.seconds) || 0);
+      }
+    });
+  });
+
+  if (statsRow) {
+    statsRow.hidden = false;
+    document.getElementById('todayStatExercises').textContent = String(entries.length);
+    document.getElementById('todayStatSets').textContent      = String(totalSets);
+
+    var volEl = document.getElementById('todayStatVolume');
+    volEl.textContent = '';
+    if (hasStrengthKg && hasStrengthLbs) {
+      var kgSpan = document.createElement('span');
+      kgSpan.textContent = volKg.toLocaleString() + ' kg';
+      var lbsSpan = document.createElement('span');
+      lbsSpan.className   = 'today-stat-sub';
+      lbsSpan.textContent = volLbs.toLocaleString() + ' lbs';
+      volEl.appendChild(kgSpan);
+      volEl.appendChild(lbsSpan);
+    } else if (hasStrengthKg) {
+      volEl.textContent = volKg.toLocaleString() + ' kg';
+    } else if (hasStrengthLbs) {
+      volEl.textContent = volLbs.toLocaleString() + ' lbs';
+    } else {
+      volEl.textContent = '-';
+    }
+
+    document.getElementById('todayStatTime').textContent =
+      totalSeconds > 0 ? formatTotalTime(totalSeconds) : '-';
+  }
+
+  // Group entries by category in fixed order
+  var grouped = {};
+  entries.forEach(function (entry) {
+    var cat = (VALID_CATEGORIES.indexOf(entry.category) !== -1) ? entry.category : 'Other';
+    if (!grouped[cat]) { grouped[cat] = []; }
+    grouped[cat].push(entry);
+  });
+
+  VALID_CATEGORIES.forEach(function (cat) {
+    var list = grouped[cat];
+    if (!list || list.length === 0) { return; }
+
+    var group = document.createElement('div');
+    group.className = 'today-group';
+
+    var heading = document.createElement('div');
+    heading.className = 'today-group-heading';
+
+    var pill = document.createElement('span');
+    pill.className   = 'log-cat-pill log-cat-' + cat.toLowerCase();
+    pill.textContent = cat + ' \u00B7 ' + list.length;
+    heading.appendChild(pill);
+    group.appendChild(heading);
+
+    list.forEach(function (entry) {
+      group.appendChild(buildTodayEntryCard(entry));
+    });
+
+    container.appendChild(group);
+  });
+}
+
+function buildTodayEntryCard(entry) {
+  var isEditingThis = (editingId === entry.id);
+  var card = document.createElement('div');
+  card.className = 'today-entry-card' + (isEditingThis ? ' is-editing-entry' : '');
+
+  var top = document.createElement('div');
+  top.className = 'today-entry-top';
+
+  var info = document.createElement('div');
+  info.className = 'today-entry-info';
+
+  var titleRow = document.createElement('div');
+  titleRow.className = 'today-entry-title-row';
+
+  var title = document.createElement('span');
+  title.className   = 'today-entry-title';
+  title.textContent = entry.exercise;
+  titleRow.appendChild(title);
+
+  var typePill = document.createElement('span');
+  typePill.className   = 'today-type-pill';
+  typePill.textContent = getEntryTypeLabel(entry);
+  titleRow.appendChild(typePill);
+
+  if (isEditingThis) {
+    var editingPill = document.createElement('span');
+    editingPill.className   = 'editing-entry-pill';
+    editingPill.textContent = 'Editing';
+    titleRow.appendChild(editingPill);
+  }
+
+  var meta = document.createElement('div');
+  meta.className   = 'today-entry-meta';
+  meta.textContent = buildEntryMiniSummary(entry);
+
+  info.appendChild(titleRow);
+  info.appendChild(meta);
+
+  var actions = document.createElement('div');
+  actions.className = 'today-entry-actions';
+
+  var editBtn = document.createElement('button');
+  editBtn.type      = 'button';
+  editBtn.className = 'today-icon-btn';
+  editBtn.disabled  = isEditingThis;
+  editBtn.setAttribute('aria-label', 'Edit ' + entry.exercise);
+  editBtn.innerHTML =
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M12 20h9" />' +
+    '<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>';
+  editBtn.addEventListener('click', function () { startEdit(entry.id); });
+
+  var deleteBtn = document.createElement('button');
+  deleteBtn.type      = 'button';
+  deleteBtn.className = 'today-icon-btn today-icon-btn-delete';
+  deleteBtn.setAttribute('aria-label', 'Delete ' + entry.exercise);
+
+  var trashSvg =
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<polyline points="3 6 5 6 21 6" />' +
+    '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />' +
+    '<path d="M10 11v6" /><path d="M14 11v6" /></svg>';
+  deleteBtn.innerHTML = trashSvg;
+
+  // In-page delete confirmation: first tap asks to confirm for 3s, second deletes
+  var confirmTimer = null;
+  var confirming   = false;
+  deleteBtn.addEventListener('click', function () {
+    if (!confirming) {
+      confirming = true;
+      deleteBtn.classList.add('is-confirming');
+      deleteBtn.textContent = 'Tap again to confirm';
+      confirmTimer = setTimeout(function () {
+        confirming = false;
+        deleteBtn.classList.remove('is-confirming');
+        deleteBtn.innerHTML = trashSvg;
+      }, 3000);
+      return;
+    }
+    if (confirmTimer) { clearTimeout(confirmTimer); }
+    deleteEntry(entry.id);
+  });
+
+  actions.appendChild(editBtn);
+  actions.appendChild(deleteBtn);
+
+  top.appendChild(info);
+  top.appendChild(actions);
+  card.appendChild(top);
+
+  var chips = document.createElement('div');
+  chips.className = 'today-set-chips';
+  (entry.sets || []).forEach(function (s, i) {
+    var chip = document.createElement('span');
+    chip.className = 'today-set-chip';
+
+    var num = document.createElement('span');
+    num.className   = 'today-set-num';
+    num.textContent = String(i + 1);
+
+    var val = document.createElement('span');
+    val.textContent = formatSetText(s, entry.unit);
+
+    chip.appendChild(num);
+    chip.appendChild(val);
+    chips.appendChild(chip);
+  });
+  card.appendChild(chips);
+
+  return card;
 }
 
 // Render Today's workouts in #log grouped by category in fixed order

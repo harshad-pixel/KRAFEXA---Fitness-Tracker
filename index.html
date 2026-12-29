@@ -243,7 +243,34 @@
 
         <!-- == Today == -->
         <section id="page-today" class="page" data-page="today" hidden>
-          <h1>Today</h1>
+          <div class="today-header">
+            <div>
+              <h1>Today</h1>
+              <p class="today-date" id="todayPageDate"></p>
+            </div>
+            <a href="#log" class="today-cta-btn">Log workout</a>
+          </div>
+
+          <!-- 4 summary stat cards (shown only when today has entries) -->
+          <div class="today-stats" id="todayStatsRow" hidden>
+            <div class="today-stat-card">
+              <span class="today-stat-label">Exercises</span>
+              <span class="today-stat-value" id="todayStatExercises">0</span>
+            </div>
+            <div class="today-stat-card">
+              <span class="today-stat-label">Sets</span>
+              <span class="today-stat-value" id="todayStatSets">0</span>
+            </div>
+            <div class="today-stat-card">
+              <span class="today-stat-label">Volume</span>
+              <span class="today-stat-value" id="todayStatVolume">-</span>
+            </div>
+            <div class="today-stat-card">
+              <span class="today-stat-label">Time</span>
+              <span class="today-stat-value" id="todayStatTime">-</span>
+            </div>
+          </div>
+
           <div id="entryListToday"></div>
         </section>
 
