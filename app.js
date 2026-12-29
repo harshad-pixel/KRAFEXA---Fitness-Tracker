@@ -699,6 +699,7 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
   }
 
   // Apply saved unit preference before anything renders
+  document.getElementById('category').value = '';
   document.getElementById('unit').value = loadUnit();
   setExerciseType('strength', false);
   syncUnitToggle();
@@ -1174,7 +1175,13 @@ document.querySelectorAll('#logCategoryChips .log-chip').forEach(function (chip)
   });
 });
 
+function clearCategoryInvalid() {
+  var chips = document.getElementById('logCategoryChips');
+  if (chips) { chips.classList.remove('is-invalid'); }
+}
+
 document.getElementById('category').addEventListener('change', function () {
+  clearCategoryInvalid();
   syncCategoryChips();
   applySmartDefaultType();
 });
@@ -1235,13 +1242,18 @@ async function loadAndRender() {
   renderTodayInLog(todayEntries);
 }
 
-// Render the redesigned compact workout cards in the #log right-hand panel
+// Render Today's workouts in #log grouped by category in fixed order
 function renderTodayInLog(entries) {
   var container = document.getElementById('todayInLog');
+  var summaryEl = document.getElementById('logTodaySummary');
   if (!container) { return; }
   container.innerHTML = '';
 
   if (!entries || entries.length === 0) {
+    if (summaryEl) {
+      summaryEl.hidden = true;
+      summaryEl.textContent = '';
+    }
     var empty = document.createElement('p');
     empty.className   = 'log-empty-state';
     empty.textContent = 'No workouts yet today. Log your first set.';
@@ -1249,82 +1261,115 @@ function renderTodayInLog(entries) {
     return;
   }
 
+  // Update one-line summary: e.g. "3 exercises · 9 sets"
+  var totalSets = entries.reduce(function (sum, entry) {
+    return sum + (entry.sets ? entry.sets.length : 0);
+  }, 0);
+  if (summaryEl) {
+    var exWord  = entries.length === 1 ? 'exercise' : 'exercises';
+    var setWord = totalSets === 1 ? 'set' : 'sets';
+    summaryEl.textContent = entries.length + ' ' + exWord + ' \u00B7 ' + totalSets + ' ' + setWord;
+    summaryEl.hidden = false;
+  }
+
+  // Group entries by category in the fixed display order
+  var grouped = {};
   entries.forEach(function (entry) {
-    var isEditingThis = (editingId === entry.id);
-    var card = document.createElement('div');
-    card.className = 'log-entry-card' + (isEditingThis ? ' is-editing-entry' : '');
+    var cat = (VALID_CATEGORIES.indexOf(entry.category) !== -1) ? entry.category : 'Other';
+    if (!grouped[cat]) { grouped[cat] = []; }
+    grouped[cat].push(entry);
+  });
 
-    var top = document.createElement('div');
-    top.className = 'log-entry-top';
+  VALID_CATEGORIES.forEach(function (cat) {
+    var list = grouped[cat];
+    if (!list || list.length === 0) { return; }
 
-    var info = document.createElement('div');
-    info.className = 'log-entry-info';
+    var group = document.createElement('div');
+    group.className = 'log-cat-group';
 
-    var title = document.createElement('div');
-    title.className   = 'log-entry-title';
-    title.textContent = entry.exercise;
+    // Heading row: colored category pill + count (e.g. "Legs · 2")
+    var heading = document.createElement('div');
+    heading.className = 'log-cat-group-heading';
 
-    var pillRow = document.createElement('div');
-    var pill = document.createElement('span');
-    pill.className   = 'log-cat-pill log-cat-' + entry.category.toLowerCase();
-    pill.textContent = entry.category;
-    pillRow.appendChild(pill);
+    var catPill = document.createElement('span');
+    catPill.className   = 'log-cat-pill log-cat-' + cat.toLowerCase();
+    catPill.textContent = cat + ' \u00B7 ' + list.length;
+    heading.appendChild(catPill);
+    group.appendChild(heading);
 
-    if (isEditingThis) {
-      var editingPill = document.createElement('span');
-      editingPill.className   = 'editing-entry-pill';
-      editingPill.textContent = 'Editing';
-      pillRow.appendChild(editingPill);
-    }
+    // Compact cards (newest first, preserving fetchEntries order)
+    list.forEach(function (entry) {
+      var isEditingThis = (editingId === entry.id);
+      var card = document.createElement('div');
+      card.className = 'log-entry-card' + (isEditingThis ? ' is-editing-entry' : '');
 
-    info.appendChild(title);
-    info.appendChild(pillRow);
+      var top = document.createElement('div');
+      top.className = 'log-entry-top';
 
-    var actions = document.createElement('div');
-    actions.className = 'log-entry-actions';
+      var info = document.createElement('div');
+      info.className = 'log-entry-info';
 
-    var editBtn = document.createElement('button');
-    editBtn.type      = 'button';
-    editBtn.className = 'log-icon-btn';
-    editBtn.disabled  = isEditingThis;
-    editBtn.setAttribute('aria-label', 'Edit ' + entry.exercise);
-    editBtn.innerHTML =
-      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="M12 20h9" />' +
-      '<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>';
-    editBtn.addEventListener('click', function () { startEdit(entry.id); });
+      var title = document.createElement('div');
+      title.className   = 'log-entry-title';
+      title.textContent = entry.exercise;
 
-    var deleteBtn = document.createElement('button');
-    deleteBtn.type      = 'button';
-    deleteBtn.className = 'log-icon-btn log-icon-btn-delete';
-    deleteBtn.setAttribute('aria-label', 'Delete ' + entry.exercise);
-    deleteBtn.innerHTML =
-      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<polyline points="3 6 5 6 21 6" />' +
-      '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />' +
-      '<path d="M10 11v6" /><path d="M14 11v6" /></svg>';
-    deleteBtn.addEventListener('click', function () { deleteEntry(entry.id); });
+      if (isEditingThis) {
+        var editingPill = document.createElement('span');
+        editingPill.className   = 'editing-entry-pill';
+        editingPill.textContent = 'Editing';
+        title.appendChild(editingPill);
+      }
 
-    actions.appendChild(editBtn);
-    actions.appendChild(deleteBtn);
+      info.appendChild(title);
 
-    top.appendChild(info);
-    top.appendChild(actions);
-    card.appendChild(top);
+      var actions = document.createElement('div');
+      actions.className = 'log-entry-actions';
 
-    var chips = document.createElement('div');
-    chips.className = 'log-set-chips';
-    entry.sets.forEach(function (s) {
-      var chip = document.createElement('span');
-      chip.className   = 'log-set-chip';
-      chip.textContent = formatSetText(s, entry.unit);
-      chips.appendChild(chip);
+      var editBtn = document.createElement('button');
+      editBtn.type      = 'button';
+      editBtn.className = 'log-icon-btn';
+      editBtn.disabled  = isEditingThis;
+      editBtn.setAttribute('aria-label', 'Edit ' + entry.exercise);
+      editBtn.innerHTML =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M12 20h9" />' +
+        '<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>';
+      editBtn.addEventListener('click', function () { startEdit(entry.id); });
+
+      var deleteBtn = document.createElement('button');
+      deleteBtn.type      = 'button';
+      deleteBtn.className = 'log-icon-btn log-icon-btn-delete';
+      deleteBtn.setAttribute('aria-label', 'Delete ' + entry.exercise);
+      deleteBtn.innerHTML =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<polyline points="3 6 5 6 21 6" />' +
+        '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />' +
+        '<path d="M10 11v6" /><path d="M14 11v6" /></svg>';
+      deleteBtn.addEventListener('click', function () { deleteEntry(entry.id); });
+
+      actions.appendChild(editBtn);
+      actions.appendChild(deleteBtn);
+
+      top.appendChild(info);
+      top.appendChild(actions);
+      card.appendChild(top);
+
+      var chips = document.createElement('div');
+      chips.className = 'log-set-chips';
+      entry.sets.forEach(function (s) {
+        var chip = document.createElement('span');
+        chip.className   = 'log-set-chip';
+        chip.textContent = formatSetText(s, entry.unit);
+        chips.appendChild(chip);
+      });
+      card.appendChild(chips);
+
+      group.appendChild(card);
     });
-    card.appendChild(chips);
 
-    container.appendChild(card);
+    container.appendChild(group);
   });
 }
 
@@ -1520,6 +1565,7 @@ function cancelEdit(returnToPrevious) {
   submitBtn.textContent = 'Save';
   submitBtn.classList.remove('is-editing');
   document.getElementById('cancelBtn').style.display = 'none';
+  clearCategoryInvalid();
   hideError();
 
   rerenderAllListsFromCache();
@@ -1566,9 +1612,20 @@ function validateForm() {
   var numSets  = Number(rawSets);
 
   if (!category || VALID_CATEGORIES.indexOf(category) === -1) {
-    showError('Please select a valid category.');
+    showError('Please choose a category.');
+    var chipsRow = document.getElementById('logCategoryChips');
+    if (chipsRow) {
+      // Restart shake animation if already invalid
+      chipsRow.classList.remove('is-invalid');
+      void chipsRow.offsetWidth;
+      chipsRow.classList.add('is-invalid');
+      if (window.innerWidth < 900) {
+        chipsRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
     return null;
   }
+  clearCategoryInvalid();
   if (!exercise || exercise.length > 80) {
     showError('Exercise name must be between 1 and 80 characters.');
     return null;

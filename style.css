@@ -1526,7 +1526,7 @@ select:focus {
 
 #page-log .log-layout {
   grid-template-columns: minmax(20rem, 30rem) 1fr;
-  gap: 1.5rem;
+  gap: 2.5rem;
   align-items: flex-start;
 }
 
@@ -1538,12 +1538,13 @@ select:focus {
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
 }
 
-#page-log .log-section {
-  margin-bottom: 1.25rem;
-}
-
 #page-log .form-group {
   margin-bottom: 0;
+}
+
+#page-log .log-section,
+#page-log .form-group.log-section {
+  margin-bottom: 1.75rem;
 }
 
 #page-log label {
@@ -2193,6 +2194,82 @@ select:focus {
     font-size: 16px;
     min-height: 44px;
     padding: 0.45rem 0.4rem;
+  }
+}
+
+/* =============================================================
+   Required category asterisk, invalid shake & grouped Today panel
+   ============================================================= */
+
+.log-required {
+  color: #c53030;
+  font-weight: 700;
+  margin-left: 0.15rem;
+}
+
+.log-chips.is-invalid {
+  padding: 0.35rem;
+  margin: -0.35rem;
+  border: 1.5px solid #e53e3e;
+  border-radius: 12px;
+  background: #fff5f5;
+  animation: logShake 0.35s ease;
+}
+
+@keyframes logShake {
+  0%, 100% { transform: translateX(0); }
+  20%      { transform: translateX(-5px); }
+  40%      { transform: translateX(5px); }
+  60%      { transform: translateX(-4px); }
+  80%      { transform: translateX(4px); }
+}
+
+.log-today-summary {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #718096;
+  margin: -0.65rem 0 1rem;
+}
+
+.log-today-summary[hidden] {
+  display: none;
+}
+
+.log-cat-group {
+  margin-bottom: 1.15rem;
+}
+
+.log-cat-group:last-child {
+  margin-bottom: 0;
+}
+
+.log-cat-group-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid #edf2f7;
+}
+
+.log-cat-group-heading .log-cat-pill {
+  font-size: 0.95rem;
+  padding: 0.25rem 0.75rem;
+}
+
+.log-cat-group-count {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #718096;
+}
+
+/* Sticky Today's workouts panel on desktop with its own internal scroll */
+@media (min-width: 900px) {
+  .log-today-card {
+    position: sticky;
+    top: 1.5rem;
+    max-height: calc(100vh - 6rem);
+    overflow-y: auto;
   }
 }
 
