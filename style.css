@@ -2118,6 +2118,84 @@ select:focus {
   cursor: not-allowed;
 }
 
+/* =============================================================
+   Exercise input types (Strength / Bodyweight / Timed / Cardio)
+   ============================================================= */
+
+.log-type-segmented {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.log-type-segmented .log-seg-btn {
+  font-size: 0.82rem;
+  padding: 0.55rem 0.25rem;
+}
+
+#logControlsRow.unit-hidden {
+  grid-template-columns: 1fr;
+}
+
+#logUnitGroup[hidden] {
+  display: none;
+}
+
+/* Dynamic column layouts for set headers and rows */
+.log-sets-header.type-bodyweight,
+#page-log .set-row.type-bodyweight {
+  grid-template-columns: 2.25rem 1fr;
+}
+
+.log-sets-header.type-timed,
+#page-log .set-row.type-timed {
+  grid-template-columns: 2.25rem 1fr 1fr;
+}
+
+.log-sets-header.type-cardio,
+#page-log .set-row.type-cardio {
+  grid-template-columns: 2.25rem 0.85fr 0.85fr 1.15fr;
+}
+
+#page-log .input-minutes,
+#page-log .input-seconds,
+#page-log .input-distance {
+  border: 1.5px solid #cbd5e0;
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 0.55rem 0.65rem;
+}
+
+#page-log .input-minutes:focus,
+#page-log .input-seconds:focus,
+#page-log .input-distance:focus {
+  background: #ffffff;
+  border-color: #4299e1;
+  box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.2);
+}
+
+#page-log .log-weight-wrap .input-distance {
+  padding-right: 2.2rem;
+}
+
+@media (max-width: 520px) {
+  .log-type-segmented {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .log-sets-header.type-cardio,
+  #page-log .set-row.type-cardio {
+    grid-template-columns: 2rem 0.8fr 0.8fr 1.15fr;
+    gap: 0.4rem;
+  }
+
+  #page-log .input-minutes,
+  #page-log .input-seconds,
+  #page-log .input-distance {
+    font-size: 16px;
+    min-height: 44px;
+    padding: 0.45rem 0.4rem;
+  }
+}
+
 [hidden] {
   display: none !important;
 }

@@ -150,10 +150,21 @@
                     </div>
                   </div>
 
+                  <!-- Exercise type segmented control -->
+                  <div class="form-group log-section">
+                    <label id="logTypeLabel">Type</label>
+                    <div class="log-segmented log-type-segmented" id="logTypeToggle" role="group" aria-labelledby="logTypeLabel">
+                      <button type="button" class="log-seg-btn active" data-type="strength" aria-pressed="true">Strength</button>
+                      <button type="button" class="log-seg-btn" data-type="bodyweight" aria-pressed="false">Bodyweight</button>
+                      <button type="button" class="log-seg-btn" data-type="timed" aria-pressed="false">Timed</button>
+                      <button type="button" class="log-seg-btn" data-type="cardio" aria-pressed="false">Cardio</button>
+                    </div>
+                  </div>
+
                   <!-- Unit toggle + Sets stepper row -->
-                  <div class="log-controls-row log-section">
-                    <div class="form-group">
-                      <label for="unit">Unit</label>
+                  <div class="log-controls-row log-section" id="logControlsRow">
+                    <div class="form-group" id="logUnitGroup">
+                      <label for="unit" id="logUnitLabel">Unit</label>
                       <select id="unit" class="log-sr-only" tabindex="-1" aria-hidden="true">
                         <option value="kg">kg</option>
                         <option value="lbs">lbs</option>
@@ -176,7 +187,7 @@
 
                   <!-- Set rows -->
                   <div class="log-section">
-                    <div class="log-sets-header">
+                    <div class="log-sets-header" id="logSetsHeader">
                       <span>Set</span>
                       <span>Reps</span>
                       <span>Weight</span>

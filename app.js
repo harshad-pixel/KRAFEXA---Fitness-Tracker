@@ -38,6 +38,12 @@ var editingId = null;
 // Remember which page the user was on before entering edit mode
 var previousPage = null;
 
+// Current exercise input type: 'strength' | 'bodyweight' | 'timed' | 'cardio'
+var currentSetType = 'strength';
+
+// Tracks whether the user manually picked a type for the current form
+var typeManuallyChosen = false;
+
 // In-memory cache of entries — updated after every successful Supabase call
 // so startEdit() can look up an entry without an extra network round-trip.
 var cachedEntries = [];
@@ -694,6 +700,7 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
 
   // Apply saved unit preference before anything renders
   document.getElementById('unit').value = loadUnit();
+  setExerciseType('strength', false);
   syncUnitToggle();
   syncCategoryChips();
   var initialSets = parseInt(document.getElementById('numSets').value, 10);
@@ -848,68 +855,263 @@ function todayISO() {
   return d.getFullYear() + '-' + mm + '-' + dd;
 }
 
-// Snapshots current reps/weight values from the rendered set rows
-// so they can be restored when the row count changes
+// -- Exercise type helpers & formatting --
+
+function getDistanceUnit(unit) {
+  return (unit === 'lbs') ? 'mi' : 'km';
+}
+
+function formatDuration(totalSeconds) {
+  var total = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  var mins  = Math.floor(total / 60);
+  var secs  = total % 60;
+  return mins + ':' + String(secs).padStart(2, '0');
+}
+
+function formatSetText(set, unit) {
+  var kind = (set && set.kind) ? set.kind : 'strength';
+  if (kind === 'bodyweight') {
+    return set.reps + ' reps';
+  }
+  if (kind === 'timed') {
+    return formatDuration(set.seconds);
+  }
+  if (kind === 'cardio') {
+    var timeStr = formatDuration(set.seconds);
+    if (set.distance !== undefined && set.distance !== null && set.distance !== '') {
+      return timeStr + ' - ' + set.distance + ' ' + getDistanceUnit(unit);
+    }
+    return timeStr;
+  }
+  return set.reps + ' x ' + set.weight + ' ' + unit;
+}
+
+function detectDefaultType(category, exerciseName) {
+  if (category === 'Cardio') { return 'cardio'; }
+
+  var name = (exerciseName || '').toLowerCase();
+  var timedKeywords = ['plank', 'wall sit', 'hold', 'hang', 'static'];
+  for (var i = 0; i < timedKeywords.length; i++) {
+    if (name.indexOf(timedKeywords[i]) !== -1) { return 'timed'; }
+  }
+
+  var bodyweightKeywords = [
+    'push-up', 'pushup', 'pull-up', 'pullup', 'chin-up',
+    'dip', 'sit-up', 'situp', 'crunch', 'burpee', 'mountain climber'
+  ];
+  for (var j = 0; j < bodyweightKeywords.length; j++) {
+    if (name.indexOf(bodyweightKeywords[j]) !== -1) { return 'bodyweight'; }
+  }
+
+  return 'strength';
+}
+
+function applySmartDefaultType() {
+  if (typeManuallyChosen || editingId !== null) { return; }
+  var category = document.getElementById('category').value;
+  var exercise = document.getElementById('exerciseName').value;
+  var detected = detectDefaultType(category, exercise);
+  if (detected !== currentSetType) {
+    setExerciseType(detected, false);
+  }
+}
+
+function updateSetsHeader() {
+  var header = document.getElementById('logSetsHeader');
+  if (!header) { return; }
+  header.className = 'log-sets-header type-' + currentSetType;
+  header.innerHTML = '';
+
+  var cols;
+  if (currentSetType === 'bodyweight') {
+    cols = ['Set', 'Reps'];
+  } else if (currentSetType === 'timed') {
+    cols = ['Set', 'Min', 'Sec'];
+  } else if (currentSetType === 'cardio') {
+    cols = ['Set', 'Min', 'Sec', 'Distance (opt)'];
+  } else {
+    cols = ['Set', 'Reps', 'Weight'];
+  }
+
+  cols.forEach(function (label) {
+    var span = document.createElement('span');
+    span.textContent = label;
+    header.appendChild(span);
+  });
+}
+
+function setExerciseType(type, isManual) {
+  currentSetType = type;
+  if (isManual) { typeManuallyChosen = true; }
+
+  // Update segmented control active state
+  document.querySelectorAll('#logTypeToggle .log-seg-btn').forEach(function (btn) {
+    var active = btn.dataset.type === type;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  // Hide kg/lbs unit toggle for Bodyweight and Timed
+  var unitGroup   = document.getElementById('logUnitGroup');
+  var controlsRow = document.getElementById('logControlsRow');
+  var unitLabel   = document.getElementById('logUnitLabel');
+  var hideUnit    = (type === 'bodyweight' || type === 'timed');
+
+  if (unitGroup) { unitGroup.hidden = hideUnit; }
+  if (controlsRow) { controlsRow.classList.toggle('unit-hidden', hideUnit); }
+  if (unitLabel) { unitLabel.textContent = (type === 'cardio') ? 'Distance unit' : 'Unit'; }
+
+  // Update toggle button labels (kg/lbs vs km/mi) without changing stored value
+  document.querySelectorAll('#logUnitToggle .log-seg-btn').forEach(function (btn) {
+    if (type === 'cardio') {
+      btn.textContent = (btn.dataset.value === 'lbs') ? 'mi' : 'km';
+    } else {
+      btn.textContent = btn.dataset.value;
+    }
+  });
+
+  updateSetsHeader();
+
+  // Regenerate set rows keeping the same count
+  var count = parseInt(document.getElementById('numSets').value, 10);
+  if (!Number.isInteger(count) || count < 1 || count > 30) { count = 1; }
+  renderSetRows(count, []);
+}
+
+// Snapshots current values from rendered set rows based on the active type
 function collectSetValues() {
   const rows = document.querySelectorAll('.set-row');
   return Array.from(rows).map(function (row) {
+    var repsEl     = row.querySelector('.input-reps');
+    var weightEl   = row.querySelector('.input-weight');
+    var minsEl     = row.querySelector('.input-minutes');
+    var secsEl     = row.querySelector('.input-seconds');
+    var distanceEl = row.querySelector('.input-distance');
     return {
-      reps:   row.querySelector('.input-reps').value,
-      weight: row.querySelector('.input-weight').value
+      reps:     repsEl ? repsEl.value : '',
+      weight:   weightEl ? weightEl.value : '',
+      minutes:  minsEl ? minsEl.value : '',
+      secs:     secsEl ? secsEl.value : '',
+      distance: distanceEl ? distanceEl.value : ''
     };
   });
 }
 
 // -- Set rows --
 
-// Rebuilds the per-set input rows.
-// preserved = array of { reps, weight } from the previous render (keeps typed values).
+// Rebuilds the per-set input rows for the current exercise type.
+// preserved = array of previous row values OR saved set objects (keeps typed/saved values).
 function renderSetRows(count, preserved) {
   preserved = preserved || [];
   const container = document.getElementById('setsContainer');
   var currentUnit = document.getElementById('unit').value || 'kg';
+  var distUnit    = getDistanceUnit(currentUnit);
   container.innerHTML = '';
 
   for (var i = 0; i < count; i++) {
-    var row = document.createElement('div');
-    row.className = 'set-row';
+    var item = preserved[i] || {};
+    var row  = document.createElement('div');
+    row.className = 'set-row type-' + currentSetType;
 
     var lbl       = document.createElement('span');
     lbl.className   = 'set-label set-badge';
     lbl.textContent = String(i + 1);
-
-    var repsInput       = document.createElement('input');
-    repsInput.type        = 'number';
-    repsInput.className   = 'input-reps';
-    repsInput.placeholder = 'Reps';
-    repsInput.min         = '1';
-    repsInput.setAttribute('inputmode', 'numeric');
-    repsInput.setAttribute('aria-label', 'Set ' + (i + 1) + ' reps');
-    repsInput.value       = (preserved[i] && preserved[i].reps) ? preserved[i].reps : '';
-
-    var weightWrap = document.createElement('div');
-    weightWrap.className = 'log-weight-wrap';
-
-    var weightInput       = document.createElement('input');
-    weightInput.type        = 'number';
-    weightInput.className   = 'input-weight';
-    weightInput.placeholder = '0';
-    weightInput.min         = '0';
-    weightInput.step        = '0.5';
-    weightInput.setAttribute('inputmode', 'decimal');
-    weightInput.setAttribute('aria-label', 'Set ' + (i + 1) + ' weight');
-    weightInput.value       = (preserved[i] && preserved[i].weight) ? preserved[i].weight : '';
-
-    var unitSuffix = document.createElement('span');
-    unitSuffix.className   = 'log-weight-unit';
-    unitSuffix.textContent = currentUnit;
-
-    weightWrap.appendChild(weightInput);
-    weightWrap.appendChild(unitSuffix);
-
     row.appendChild(lbl);
-    row.appendChild(repsInput);
-    row.appendChild(weightWrap);
+
+    if (currentSetType === 'strength' || currentSetType === 'bodyweight') {
+      var repsInput       = document.createElement('input');
+      repsInput.type        = 'number';
+      repsInput.className   = 'input-reps';
+      repsInput.placeholder = 'Reps';
+      repsInput.min         = '1';
+      repsInput.max         = '999';
+      repsInput.setAttribute('inputmode', 'numeric');
+      repsInput.setAttribute('aria-label', 'Set ' + (i + 1) + ' reps');
+      repsInput.value       = (item.reps !== undefined && item.reps !== null) ? item.reps : '';
+      row.appendChild(repsInput);
+    }
+
+    if (currentSetType === 'strength') {
+      var weightWrap = document.createElement('div');
+      weightWrap.className = 'log-weight-wrap';
+
+      var weightInput       = document.createElement('input');
+      weightInput.type        = 'number';
+      weightInput.className   = 'input-weight';
+      weightInput.placeholder = '0';
+      weightInput.min         = '0';
+      weightInput.max         = '2000';
+      weightInput.step        = '0.5';
+      weightInput.setAttribute('inputmode', 'decimal');
+      weightInput.setAttribute('aria-label', 'Set ' + (i + 1) + ' weight');
+      weightInput.value       = (item.weight !== undefined && item.weight !== null) ? item.weight : '';
+
+      var unitSuffix = document.createElement('span');
+      unitSuffix.className   = 'log-weight-unit';
+      unitSuffix.textContent = currentUnit;
+
+      weightWrap.appendChild(weightInput);
+      weightWrap.appendChild(unitSuffix);
+      row.appendChild(weightWrap);
+    }
+
+    if (currentSetType === 'timed' || currentSetType === 'cardio') {
+      // Support both saved { seconds } and in-progress { minutes, secs }
+      var initMins = (item.minutes !== undefined) ? item.minutes : '';
+      var initSecs = (item.secs !== undefined) ? item.secs : '';
+      if (initMins === '' && initSecs === '' && item.seconds !== undefined && item.seconds !== null) {
+        initMins = Math.floor(Number(item.seconds) / 60);
+        initSecs = Number(item.seconds) % 60;
+      }
+
+      var minsInput       = document.createElement('input');
+      minsInput.type        = 'number';
+      minsInput.className   = 'input-minutes';
+      minsInput.placeholder = '0';
+      minsInput.min         = '0';
+      minsInput.max         = '600';
+      minsInput.setAttribute('inputmode', 'numeric');
+      minsInput.setAttribute('aria-label', 'Set ' + (i + 1) + ' minutes');
+      minsInput.value       = initMins;
+
+      var secsInput       = document.createElement('input');
+      secsInput.type        = 'number';
+      secsInput.className   = 'input-seconds';
+      secsInput.placeholder = '0';
+      secsInput.min         = '0';
+      secsInput.max         = '59';
+      secsInput.setAttribute('inputmode', 'numeric');
+      secsInput.setAttribute('aria-label', 'Set ' + (i + 1) + ' seconds');
+      secsInput.value       = initSecs;
+
+      row.appendChild(minsInput);
+      row.appendChild(secsInput);
+    }
+
+    if (currentSetType === 'cardio') {
+      var distWrap = document.createElement('div');
+      distWrap.className = 'log-weight-wrap';
+
+      var distInput       = document.createElement('input');
+      distInput.type        = 'number';
+      distInput.className   = 'input-distance';
+      distInput.placeholder = '0';
+      distInput.min         = '0';
+      distInput.max         = '1000';
+      distInput.step        = '0.1';
+      distInput.setAttribute('inputmode', 'decimal');
+      distInput.setAttribute('aria-label', 'Set ' + (i + 1) + ' distance');
+      distInput.value       = (item.distance !== undefined && item.distance !== null) ? item.distance : '';
+
+      var distSuffix = document.createElement('span');
+      distSuffix.className   = 'log-distance-unit log-weight-unit';
+      distSuffix.textContent = distUnit;
+
+      distWrap.appendChild(distInput);
+      distWrap.appendChild(distSuffix);
+      row.appendChild(distWrap);
+    }
+
     container.appendChild(row);
   }
 }
@@ -934,7 +1136,11 @@ function syncUnitToggle() {
   });
   // Update unit suffix inside rendered set rows
   document.querySelectorAll('#setsContainer .log-weight-unit').forEach(function (el) {
-    el.textContent = value;
+    if (el.classList.contains('log-distance-unit')) {
+      el.textContent = getDistanceUnit(value);
+    } else {
+      el.textContent = value;
+    }
   });
 }
 
@@ -968,7 +1174,19 @@ document.querySelectorAll('#logCategoryChips .log-chip').forEach(function (chip)
   });
 });
 
-document.getElementById('category').addEventListener('change', syncCategoryChips);
+document.getElementById('category').addEventListener('change', function () {
+  syncCategoryChips();
+  applySmartDefaultType();
+});
+
+document.getElementById('exerciseName').addEventListener('input', applySmartDefaultType);
+
+// Wire exercise type segmented control
+document.querySelectorAll('#logTypeToggle .log-seg-btn').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    setExerciseType(this.dataset.type, true);
+  });
+});
 
 // Wire unit segmented toggle → hidden #unit select
 document.querySelectorAll('#logUnitToggle .log-seg-btn').forEach(function (btn) {
@@ -1101,7 +1319,7 @@ function renderTodayInLog(entries) {
     entry.sets.forEach(function (s) {
       var chip = document.createElement('span');
       chip.className   = 'log-set-chip';
-      chip.textContent = s.reps + ' x ' + s.weight + ' ' + entry.unit;
+      chip.textContent = formatSetText(s, entry.unit);
       chips.appendChild(chip);
     });
     card.appendChild(chips);
@@ -1204,7 +1422,7 @@ function renderEntryCard(entry, showActions) {
   setsDiv.className = 'entry-sets';
   entry.sets.forEach(function (s, i) {
     var line = document.createElement('div');
-    line.textContent = (i + 1) + ': ' + s.reps + ' x ' + s.weight + ' ' + entry.unit;
+    line.textContent = (i + 1) + ': ' + formatSetText(s, entry.unit);
     setsDiv.appendChild(line);
   });
 
@@ -1226,6 +1444,10 @@ function startEdit(id) {
 
   editingId = id;
 
+  // Determine saved type from first set (defaulting old entries with no kind to strength)
+  var savedType = (entry.sets && entry.sets[0] && entry.sets[0].kind) ? entry.sets[0].kind : 'strength';
+  typeManuallyChosen = true;
+
   // Populate fields with saved entry values
   document.getElementById('category').value     = entry.category;
   document.getElementById('exerciseName').value = entry.exercise;
@@ -1233,6 +1455,7 @@ function startEdit(id) {
   document.getElementById('numSets').value      = entry.sets.length;
 
   syncCategoryChips();
+  setExerciseType(savedType, false);
   syncUnitToggle();
   renderSetRows(entry.sets.length, entry.sets);
 
@@ -1276,7 +1499,9 @@ function cancelEdit(returnToPrevious) {
   document.getElementById('workoutForm').reset();
   document.getElementById('unit').value    = loadUnit();
   document.getElementById('numSets').value = 1;
+  typeManuallyChosen = false;
   syncCategoryChips();
+  setExerciseType('strength', false);
   syncUnitToggle();
   renderSetRows(1, []);
 
@@ -1362,21 +1587,72 @@ function validateForm() {
   var sets = [];
 
   for (var i = 0; i < rows.length; i++) {
-    var repsRaw   = rows[i].querySelector('.input-reps').value.trim();
-    var weightRaw = rows[i].querySelector('.input-weight').value.trim();
-    var reps      = Number(repsRaw);
-    var weight    = Number(weightRaw);
+    var row = rows[i];
 
-    if (!repsRaw || !Number.isInteger(reps) || reps < 1 || reps > 999) {
-      showError('Set ' + (i + 1) + ': reps must be a whole number from 1 to 999.');
-      return null;
-    }
-    if (!weightRaw || !Number.isFinite(weight) || weight < 0 || weight > 2000) {
-      showError('Set ' + (i + 1) + ': weight must be a number from 0 to 2000.');
-      return null;
-    }
+    if (currentSetType === 'strength') {
+      var repsRaw   = row.querySelector('.input-reps').value.trim();
+      var weightRaw = row.querySelector('.input-weight').value.trim();
+      var reps      = Number(repsRaw);
+      var weight    = Number(weightRaw);
 
-    sets.push({ reps: reps, weight: weight });
+      if (!repsRaw || !Number.isInteger(reps) || reps < 1 || reps > 999) {
+        showError('Set ' + (i + 1) + ': reps must be a whole number from 1 to 999.');
+        return null;
+      }
+      if (!weightRaw || !Number.isFinite(weight) || weight < 0 || weight > 2000) {
+        showError('Set ' + (i + 1) + ': weight must be a number from 0 to 2000.');
+        return null;
+      }
+      sets.push({ kind: 'strength', reps: reps, weight: weight });
+
+    } else if (currentSetType === 'bodyweight') {
+      var bwRepsRaw = row.querySelector('.input-reps').value.trim();
+      var bwReps    = Number(bwRepsRaw);
+
+      if (!bwRepsRaw || !Number.isInteger(bwReps) || bwReps < 1 || bwReps > 999) {
+        showError('Set ' + (i + 1) + ': reps must be a whole number from 1 to 999.');
+        return null;
+      }
+      sets.push({ kind: 'bodyweight', reps: bwReps });
+
+    } else if (currentSetType === 'timed' || currentSetType === 'cardio') {
+      var minsRaw = row.querySelector('.input-minutes').value.trim();
+      var secsRaw = row.querySelector('.input-seconds').value.trim();
+      var mins    = minsRaw === '' ? 0 : Number(minsRaw);
+      var secs    = secsRaw === '' ? 0 : Number(secsRaw);
+
+      if (!Number.isInteger(mins) || mins < 0 || mins > 600) {
+        showError('Set ' + (i + 1) + ': minutes must be a whole number from 0 to 600.');
+        return null;
+      }
+      if (!Number.isInteger(secs) || secs < 0 || secs > 59) {
+        showError('Set ' + (i + 1) + ': seconds must be a whole number from 0 to 59.');
+        return null;
+      }
+
+      var totalSeconds = mins * 60 + secs;
+      var maxSeconds   = (currentSetType === 'cardio') ? 86400 : 7200;
+      if (totalSeconds < 1 || totalSeconds > maxSeconds) {
+        showError('Set ' + (i + 1) + ': total time must be between 1 and ' + maxSeconds + ' seconds.');
+        return null;
+      }
+
+      if (currentSetType === 'timed') {
+        sets.push({ kind: 'timed', seconds: totalSeconds });
+      } else {
+        var cardioSet = { kind: 'cardio', seconds: totalSeconds };
+        var distRaw   = row.querySelector('.input-distance').value.trim();
+        if (distRaw !== '') {
+          var dist = Number(distRaw);
+          if (!Number.isFinite(dist) || dist < 0 || dist > 1000) {
+            showError('Set ' + (i + 1) + ': distance must be a number from 0 to 1000.');
+            return null;
+          }
+          cardioSet.distance = dist;
+        }
+        sets.push(cardioSet);
+      }
+    }
   }
 
   return sets;
@@ -1438,10 +1714,12 @@ document.getElementById('workoutForm').addEventListener('submit', async function
     document.getElementById('workoutForm').reset();
     document.getElementById('unit').value    = unit;
     document.getElementById('numSets').value = 1;
+    typeManuallyChosen = false;
     syncCategoryChips();
+    setExerciseType('strength', false);
     syncUnitToggle();
     renderSetRows(1, []);
-    showSavedNotice();
+    showSavedNotice('Saved');
   }
 
   await loadAndRender();
