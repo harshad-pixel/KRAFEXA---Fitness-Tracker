@@ -39,8 +39,14 @@ var editingId = null;
 // so startEdit() can look up an entry without an extra network round-trip.
 var cachedEntries = [];
 
-// True when the page was opened from an email confirmation redirect link
-var pendingEmailConfirm = location.hash.replace('#', '').indexOf('access_token=') === 0;
+// True when the page was opened from an email confirmation redirect link (not recovery)
+var initialHash = location.hash.replace('#', '');
+var pendingEmailConfirm =
+  initialHash.indexOf('access_token=') === 0 &&
+  initialHash.indexOf('type=recovery') === -1;
+
+// True while the user is in the PASSWORD_RECOVERY flow setting a new password
+var isRecoveryMode = false;
 
 // Helper: returns true for Supabase auth redirect hashes (#access_token=... or #error=...)
 function isAuthHash(hash) {
@@ -194,8 +200,41 @@ document.getElementById('logoutBtn').addEventListener('click', async function ()
 // null means they clicked "Log in" from a public page (no redirect needed).
 var authDestinationPage = null;
 
-// Current popup mode: 'login' or 'signup'
+// Current popup mode: 'login', 'signup', 'reset', or 'recovery'
 var authMode = 'login';
+
+// Cooldown timer for the reset password button (60 seconds)
+var resetCooldownTimer = null;
+var resetCooldownRemaining = 0;
+
+// Start or update the 60-second cooldown on the "Send reset link" button
+function startResetCooldown() {
+  if (resetCooldownTimer) { clearInterval(resetCooldownTimer); }
+  resetCooldownRemaining = 60;
+  updateResetButtonState();
+
+  resetCooldownTimer = setInterval(function () {
+    resetCooldownRemaining -= 1;
+    if (resetCooldownRemaining <= 0) {
+      clearInterval(resetCooldownTimer);
+      resetCooldownTimer = null;
+      resetCooldownRemaining = 0;
+    }
+    updateResetButtonState();
+  }, 1000);
+}
+
+function updateResetButtonState() {
+  if (authMode !== 'reset') { return; }
+  var submitBtn = document.getElementById('authSubmitBtn');
+  if (resetCooldownRemaining > 0) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Send reset link (' + resetCooldownRemaining + 's)';
+  } else {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Send reset link';
+  }
+}
 
 // Open the auth popup. destinationPage is the protected page they asked
 // for, or null if they just clicked "Log in" from a public page.
@@ -217,6 +256,11 @@ function openAuthModal(destinationPage) {
 // Close the popup and restore scroll.
 // If the user cancelled (no login), navigate back to the last public page.
 function closeAuthModal(cancelled) {
+  // Do not allow closing the popup while setting a new password via recovery link
+  if (cancelled && authMode === 'recovery') {
+    return;
+  }
+
   document.getElementById('authModal').setAttribute('hidden', '');
   document.body.style.overflow = '';
 
@@ -226,22 +270,64 @@ function closeAuthModal(cancelled) {
   }
 }
 
-// Switch the popup between 'login' and 'signup' modes.
+// Switch the popup between 'login', 'signup', 'reset', and 'recovery' views.
 function setAuthMode(mode) {
   authMode = mode;
 
-  var loginToggle  = document.getElementById('authModeLogin');
-  var signupToggle = document.getElementById('authModeSignup');
-  var submitBtn    = document.getElementById('authSubmitBtn');
+  var titleEl        = document.getElementById('authModalTitle');
+  var taglineEl      = document.getElementById('authTagline');
+  var closeBtn       = document.getElementById('authModalClose');
+  var toggleGroup    = document.getElementById('authToggle');
+  var loginToggle    = document.getElementById('authModeLogin');
+  var signupToggle   = document.getElementById('authModeSignup');
+  var emailGroup     = document.getElementById('authEmailGroup');
+  var passwordGroup  = document.getElementById('authPasswordGroup');
+  var forgotLink     = document.getElementById('authForgotLink');
+  var newPwGroup     = document.getElementById('authNewPasswordGroup');
+  var confirmPwGroup = document.getElementById('authConfirmPasswordGroup');
+  var backLink       = document.getElementById('authBackToLogin');
+  var submitBtn      = document.getElementById('authSubmitBtn');
 
-  loginToggle.classList.toggle('active', mode === 'login');
-  signupToggle.classList.toggle('active', mode === 'signup');
+  var isLogin    = (mode === 'login');
+  var isSignup   = (mode === 'signup');
+  var isReset    = (mode === 'reset');
+  var isRecovery = (mode === 'recovery');
 
-  submitBtn.textContent = (mode === 'login') ? 'Log in' : 'Sign up';
+  // Toggle visibility of view-specific controls
+  closeBtn.hidden       = isRecovery;
+  toggleGroup.hidden    = (isReset || isRecovery);
+  emailGroup.hidden     = isRecovery;
+  passwordGroup.hidden  = (isReset || isRecovery);
+  forgotLink.hidden     = !isLogin;
+  newPwGroup.hidden     = !isRecovery;
+  confirmPwGroup.hidden = !isRecovery;
+  backLink.hidden       = !isReset;
 
-  // Update autocomplete hint on the password field
-  document.getElementById('authPassword').autocomplete =
-    (mode === 'login') ? 'current-password' : 'new-password';
+  loginToggle.classList.toggle('active', isLogin);
+  signupToggle.classList.toggle('active', isSignup);
+
+  if (isLogin) {
+    titleEl.textContent   = 'Workout Tracker';
+    taglineEl.textContent = 'Log in to track your workouts';
+    submitBtn.disabled    = false;
+    submitBtn.textContent = 'Log in';
+    document.getElementById('authPassword').autocomplete = 'current-password';
+  } else if (isSignup) {
+    titleEl.textContent   = 'Workout Tracker';
+    taglineEl.textContent = 'Create an account to track your workouts';
+    submitBtn.disabled    = false;
+    submitBtn.textContent = 'Sign up';
+    document.getElementById('authPassword').autocomplete = 'new-password';
+  } else if (isReset) {
+    titleEl.textContent   = 'Reset password';
+    taglineEl.textContent = 'Enter your email to receive a reset link';
+    updateResetButtonState();
+  } else if (isRecovery) {
+    titleEl.textContent   = 'Set new password';
+    taglineEl.textContent = 'Choose a strong password for your account';
+    submitBtn.disabled    = false;
+    submitBtn.textContent = 'Save password';
+  }
 
   hideAuthMsg();
 }
@@ -254,14 +340,30 @@ document.getElementById('authModeSignup').addEventListener('click', function () 
   setAuthMode('signup');
 });
 
-// Show/hide password toggle
-document.getElementById('authPwToggle').addEventListener('click', function () {
-  var input = document.getElementById('authPassword');
-  var showing = input.type === 'text';
-  input.type       = showing ? 'password' : 'text';
-  this.textContent = showing ? 'Show' : 'Hide';
-  this.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+// Forgot password & Back to log in links
+document.getElementById('authForgotLink').addEventListener('click', function () {
+  setAuthMode('reset');
+  document.getElementById('authEmail').focus();
 });
+document.getElementById('authBackToLogin').addEventListener('click', function () {
+  setAuthMode('login');
+  document.getElementById('authEmail').focus();
+});
+
+// Reusable Show/Hide password toggle wiring
+function wirePasswordToggle(toggleId, inputId) {
+  document.getElementById(toggleId).addEventListener('click', function () {
+    var input = document.getElementById(inputId);
+    var showing = input.type === 'text';
+    input.type       = showing ? 'password' : 'text';
+    this.textContent = showing ? 'Show' : 'Hide';
+    this.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+  });
+}
+
+wirePasswordToggle('authPwToggle', 'authPassword');
+wirePasswordToggle('authNewPwToggle', 'authNewPassword');
+wirePasswordToggle('authConfirmPwToggle', 'authConfirmPassword');
 
 // X button closes the popup (cancelled = true → return to last public page)
 document.getElementById('authModalClose').addEventListener('click', function () {
@@ -317,8 +419,90 @@ function friendlyAuthError(message) {
   return 'Something went wrong. Please try again.';
 }
 
-// Main submit handler — runs signIn or signUp depending on current mode
+// Main submit handler — runs login, signup, reset request, or password update
 document.getElementById('authSubmitBtn').addEventListener('click', async function () {
+  hideAuthMsg();
+
+  // -- Reset password request --
+  if (authMode === 'reset') {
+    if (resetCooldownRemaining > 0) { return; }
+
+    var resetEmail = document.getElementById('authEmail').value.trim();
+    var emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailPattern.test(resetEmail)) {
+      showAuthMsg('Please enter a valid email address.', true);
+      return;
+    }
+
+    this.disabled    = true;
+    this.textContent = 'Please wait…';
+
+    var resetResult = await supabaseClient.auth.resetPasswordForEmail(resetEmail, {
+      redirectTo: window.location.origin + window.location.pathname
+    });
+
+    if (resetResult.error) {
+      this.disabled    = false;
+      this.textContent = 'Send reset link';
+      showAuthMsg('Something went wrong. Please try again.', true);
+      return;
+    }
+
+    showAuthMsg('If an account exists for that email, we sent a reset link. Check your inbox and spam folder.', false);
+    startResetCooldown();
+    return;
+  }
+
+  // -- Set new password (PASSWORD_RECOVERY flow) --
+  if (authMode === 'recovery') {
+    var newPassword     = document.getElementById('authNewPassword').value;
+    var confirmPassword = document.getElementById('authConfirmPassword').value;
+
+    if (newPassword.length < 10) {
+      showAuthMsg('Password must be at least 10 characters.', true);
+      return;
+    }
+    if (!/[a-z]/.test(newPassword)) {
+      showAuthMsg('Password must include a lowercase letter.', true);
+      return;
+    }
+    if (!/[A-Z]/.test(newPassword)) {
+      showAuthMsg('Password must include an uppercase letter.', true);
+      return;
+    }
+    if (!/[0-9]/.test(newPassword)) {
+      showAuthMsg('Password must include a digit.', true);
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      showAuthMsg('Passwords do not match.', true);
+      return;
+    }
+
+    this.disabled    = true;
+    this.textContent = 'Please wait…';
+
+    var updateResult = await supabaseClient.auth.updateUser({ password: newPassword });
+
+    this.disabled    = false;
+    this.textContent = 'Save password';
+
+    if (updateResult.error) {
+      showAuthMsg('Could not update your password. The link may have expired. Please request a new one.', true);
+      return;
+    }
+
+    isRecoveryMode = false;
+    history.replaceState(null, '', window.location.pathname + window.location.search + '#log');
+    authDestinationPage = 'log';
+    closeAuthModal(false);
+    navigateTo('log');
+    loadAndRender();
+    showConfirmNotice('Password updated. You are logged in.', false);
+    return;
+  }
+
+  // -- Log in / Sign up --
   var email    = document.getElementById('authEmail').value.trim();
   var password = document.getElementById('authPassword').value;
 
@@ -326,8 +510,6 @@ document.getElementById('authSubmitBtn').addEventListener('click', async functio
     showAuthMsg('Please enter your email and password.', true);
     return;
   }
-
-  hideAuthMsg();
 
   // Loading state
   this.disabled    = true;
@@ -411,7 +593,28 @@ function handleAuthChange(user) {
 supabaseClient.auth.onAuthStateChange(function (event, session) {
   var hash = location.hash.replace('#', '');
 
-  if (event === 'SIGNED_IN' && session && (pendingEmailConfirm || hash.indexOf('access_token=') === 0)) {
+  if (event === 'PASSWORD_RECOVERY') {
+    isRecoveryMode = true;
+    pendingEmailConfirm = false;
+    currentUser = session ? session.user : null;
+    updateTopBar(currentUser);
+
+    setAuthMode('recovery');
+    document.getElementById('authNewPassword').value     = '';
+    document.getElementById('authConfirmPassword').value = '';
+    document.getElementById('authModal').removeAttribute('hidden');
+    document.body.style.overflow = 'hidden';
+    document.getElementById('authNewPassword').focus();
+    return;
+  }
+
+  if (isRecoveryMode) {
+    // Keep the recovery popup open until the user finishes saving the new password
+    return;
+  }
+
+  if (event === 'SIGNED_IN' && session &&
+      (pendingEmailConfirm || (hash.indexOf('access_token=') === 0 && hash.indexOf('type=recovery') === -1))) {
     pendingEmailConfirm = false;
     history.replaceState(null, '', window.location.pathname + window.location.search + '#log');
     authDestinationPage = 'log';

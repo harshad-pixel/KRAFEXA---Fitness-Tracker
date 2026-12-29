@@ -3,6 +3,7 @@
 
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://ntxqwojhsaxubquhdfzi.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KRAFEXA - Fitness Tracker</title>
   <link rel="stylesheet" href="style.css" />
@@ -221,35 +222,59 @@
       <!-- Header -->
       <div class="auth-header">
         <div class="app-name" id="authModalTitle">Workout Tracker</div>
-        <p class="auth-tagline">Log in to track your workouts</p>
+        <p class="auth-tagline" id="authTagline">Log in to track your workouts</p>
       </div>
 
       <!-- Mode toggle: Log in / Sign up -->
-      <div class="auth-toggle" role="group" aria-label="Choose mode">
+      <div class="auth-toggle" id="authToggle" role="group" aria-label="Choose mode">
         <button type="button" class="auth-toggle-btn active" id="authModeLogin">Log in</button>
         <button type="button" class="auth-toggle-btn" id="authModeSignup">Sign up</button>
       </div>
 
-      <!-- Fields -->
-      <div class="form-group">
+      <!-- Email field (Log in, Sign up, Reset password) -->
+      <div class="form-group" id="authEmailGroup">
         <label for="authEmail">Email</label>
         <input type="email" id="authEmail" placeholder="you@example.com" autocomplete="email" />
       </div>
 
-      <div class="form-group">
+      <!-- Password field (Log in, Sign up) -->
+      <div class="form-group" id="authPasswordGroup">
         <label for="authPassword">Password</label>
         <!-- Password field + show/hide button sit side by side -->
         <div class="auth-pw-row">
           <input type="password" id="authPassword" placeholder="Password" autocomplete="current-password" />
           <button type="button" class="auth-pw-toggle" id="authPwToggle" aria-label="Show password">Show</button>
         </div>
+        <button type="button" class="auth-link-btn" id="authForgotLink">Forgot password?</button>
+      </div>
+
+      <!-- New password fields (Set new password / recovery view) -->
+      <div class="form-group" id="authNewPasswordGroup" hidden>
+        <label for="authNewPassword">New password</label>
+        <div class="auth-pw-row">
+          <input type="password" id="authNewPassword" placeholder="At least 10 characters"
+            autocomplete="new-password" />
+          <button type="button" class="auth-pw-toggle" id="authNewPwToggle" aria-label="Show password">Show</button>
+        </div>
+      </div>
+
+      <div class="form-group" id="authConfirmPasswordGroup" hidden>
+        <label for="authConfirmPassword">Confirm new password</label>
+        <div class="auth-pw-row">
+          <input type="password" id="authConfirmPassword" placeholder="Re-enter new password"
+            autocomplete="new-password" />
+          <button type="button" class="auth-pw-toggle" id="authConfirmPwToggle" aria-label="Show password">Show</button>
+        </div>
       </div>
 
       <!-- Error / info message -->
       <p class="error-msg" id="authMsg"></p>
 
-      <!-- Primary action button — label changes with the mode toggle -->
+      <!-- Primary action button — label changes with the mode -->
       <button type="button" class="btn-save" id="authSubmitBtn">Log in</button>
+
+      <!-- Back link (Reset password view) -->
+      <button type="button" class="auth-link-btn auth-back-link" id="authBackToLogin" hidden>Back to log in</button>
 
     </div>
   </div>
