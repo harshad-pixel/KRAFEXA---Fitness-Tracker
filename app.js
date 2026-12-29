@@ -35,6 +35,9 @@ var UNIT_KEY = 'workoutUnit';
 // null = Add mode; a uuid string = Edit mode
 var editingId = null;
 
+// Remember which page the user was on before entering edit mode
+var previousPage = null;
+
 // In-memory cache of entries — updated after every successful Supabase call
 // so startEdit() can look up an entry without an extra network round-trip.
 var cachedEntries = [];
@@ -103,6 +106,11 @@ function navigateTo(page) {
   // Track the last public page so the popup close button can return there
   if (PUBLIC_PAGES.indexOf(page) !== -1) {
     lastPublicPage = page;
+  }
+
+  // Navigating away from #log while editing cancels the edit cleanly
+  if (page !== 'log' && editingId !== null) {
+    cancelEdit(false);
   }
 
   // Show only the target section
@@ -931,16 +939,24 @@ function syncUnitToggle() {
 }
 
 var savedNoticeTimer = null;
-function showSavedNotice() {
+function showSavedNotice(msg) {
   var el = document.getElementById('logSavedNotice');
   if (!el) { return; }
-  el.textContent = 'Saved';
+  el.textContent = msg || 'Saved';
   el.hidden = false;
   if (savedNoticeTimer) { clearTimeout(savedNoticeTimer); }
   savedNoticeTimer = setTimeout(function () {
     el.hidden = true;
     el.textContent = '';
   }, 2000);
+}
+
+// Re-render all workout lists from cachedEntries so editing highlights stay in sync
+function rerenderAllListsFromCache() {
+  renderList(cachedEntries, 'entryList', true);
+  var todayEntries = cachedEntries.filter(function (e) { return e.date === todayISO(); });
+  renderList(todayEntries, 'entryListToday', true);
+  renderTodayInLog(todayEntries);
 }
 
 // Wire category chips → hidden #category select
@@ -1016,8 +1032,9 @@ function renderTodayInLog(entries) {
   }
 
   entries.forEach(function (entry) {
+    var isEditingThis = (editingId === entry.id);
     var card = document.createElement('div');
-    card.className = 'log-entry-card';
+    card.className = 'log-entry-card' + (isEditingThis ? ' is-editing-entry' : '');
 
     var top = document.createElement('div');
     top.className = 'log-entry-top';
@@ -1029,12 +1046,21 @@ function renderTodayInLog(entries) {
     title.className   = 'log-entry-title';
     title.textContent = entry.exercise;
 
+    var pillRow = document.createElement('div');
     var pill = document.createElement('span');
     pill.className   = 'log-cat-pill log-cat-' + entry.category.toLowerCase();
     pill.textContent = entry.category;
+    pillRow.appendChild(pill);
+
+    if (isEditingThis) {
+      var editingPill = document.createElement('span');
+      editingPill.className   = 'editing-entry-pill';
+      editingPill.textContent = 'Editing';
+      pillRow.appendChild(editingPill);
+    }
 
     info.appendChild(title);
-    info.appendChild(pill);
+    info.appendChild(pillRow);
 
     var actions = document.createElement('div');
     actions.className = 'log-entry-actions';
@@ -1042,6 +1068,7 @@ function renderTodayInLog(entries) {
     var editBtn = document.createElement('button');
     editBtn.type      = 'button';
     editBtn.className = 'log-icon-btn';
+    editBtn.disabled  = isEditingThis;
     editBtn.setAttribute('aria-label', 'Edit ' + entry.exercise);
     editBtn.innerHTML =
       '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
@@ -1121,8 +1148,9 @@ function renderList(entries, containerId, showActions) {
 
 // Builds one entry card DOM node.
 function renderEntryCard(entry, showActions) {
+  var isEditingThis = (editingId === entry.id);
   var card = document.createElement('div');
-  card.className = 'entry-card';
+  card.className = 'entry-card' + (isEditingThis ? ' is-editing-entry' : '');
 
   var header = document.createElement('div');
   header.className = 'entry-header';
@@ -1132,6 +1160,13 @@ function renderEntryCard(entry, showActions) {
   var title       = document.createElement('div');
   title.className   = 'entry-title';
   title.textContent = entry.exercise;
+
+  if (isEditingThis) {
+    var editingPill = document.createElement('span');
+    editingPill.className   = 'editing-entry-pill';
+    editingPill.textContent = 'Editing';
+    title.appendChild(editingPill);
+  }
 
   var cat       = document.createElement('div');
   cat.className   = 'entry-category';
@@ -1149,6 +1184,7 @@ function renderEntryCard(entry, showActions) {
     editBtn.type        = 'button';
     editBtn.className   = 'btn-edit';
     editBtn.textContent = 'Edit';
+    editBtn.disabled    = isEditingThis;
     editBtn.addEventListener('click', function () { startEdit(entry.id); });
 
     var deleteBtn       = document.createElement('button');
@@ -1182,8 +1218,15 @@ function startEdit(id) {
   var entry = cachedEntries.find(function (e) { return e.id === id; });
   if (!entry) { return; }
 
+  // Remember the page the user came from (only when entering edit mode fresh)
+  if (editingId === null) {
+    var current = location.hash.replace('#', '');
+    previousPage = (PAGE_IDS.indexOf(current) !== -1) ? current : 'log';
+  }
+
   editingId = id;
 
+  // Populate fields with saved entry values
   document.getElementById('category').value     = entry.category;
   document.getElementById('exerciseName').value = entry.exercise;
   document.getElementById('unit').value         = entry.unit;
@@ -1193,24 +1236,73 @@ function startEdit(id) {
   syncUnitToggle();
   renderSetRows(entry.sets.length, entry.sets);
 
-  document.getElementById('submitBtn').textContent   = 'Update';
-  document.getElementById('cancelBtn').style.display = 'block';
+  // Switch form card and controls to Edit mode look
+  var card = document.getElementById('logFormCard');
+  var banner = document.getElementById('logEditBanner');
+  var bannerText = document.getElementById('logEditBannerText');
+  var titleEl = document.getElementById('logPageTitle');
+  var submitBtn = document.getElementById('submitBtn');
 
+  if (card) { card.classList.add('is-editing'); }
+  if (banner) { banner.hidden = false; }
+  if (bannerText) {
+    bannerText.textContent = 'Editing: ' + entry.exercise + ' \u00B7 ' + entry.date;
+  }
+  if (titleEl) { titleEl.textContent = 'Edit workout'; }
+
+  submitBtn.textContent = 'Update workout';
+  submitBtn.classList.add('is-editing');
+  document.getElementById('cancelBtn').style.display = 'block';
+  hideError();
+
+  // Navigate to #log and highlight the active entry across all lists
   navigateTo('log');
-  document.getElementById('workoutForm').scrollIntoView({ behavior: 'smooth' });
+  rerenderAllListsFromCache();
+
+  if (card) {
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  // Focus exercise field on mobile so the change is immediately clear
+  if (window.innerWidth < 900) {
+    document.getElementById('exerciseName').focus();
+  }
 }
 
-function cancelEdit() {
+function cancelEdit(returnToPrevious) {
+  var targetPage = previousPage;
   editingId = null;
+  previousPage = null;
+
   document.getElementById('workoutForm').reset();
   document.getElementById('unit').value    = loadUnit();
   document.getElementById('numSets').value = 1;
   syncCategoryChips();
   syncUnitToggle();
   renderSetRows(1, []);
-  document.getElementById('submitBtn').textContent   = 'Save';
+
+  // Restore Add mode look
+  var card = document.getElementById('logFormCard');
+  var banner = document.getElementById('logEditBanner');
+  var bannerText = document.getElementById('logEditBannerText');
+  var titleEl = document.getElementById('logPageTitle');
+  var submitBtn = document.getElementById('submitBtn');
+
+  if (card) { card.classList.remove('is-editing'); }
+  if (banner) { banner.hidden = true; }
+  if (bannerText) { bannerText.textContent = ''; }
+  if (titleEl) { titleEl.textContent = 'Log workout'; }
+
+  submitBtn.textContent = 'Save';
+  submitBtn.classList.remove('is-editing');
   document.getElementById('cancelBtn').style.display = 'none';
   hideError();
+
+  rerenderAllListsFromCache();
+
+  // Return to previous page if cancelled explicitly by the user
+  if (returnToPrevious && targetPage && targetPage !== 'log') {
+    navigateTo(targetPage);
+  }
 }
 
 async function deleteEntry(id) {
@@ -1307,6 +1399,7 @@ document.getElementById('workoutForm').addEventListener('submit', async function
   btn.textContent = 'Saving…';
 
   if (editingId !== null) {
+    var returnPage = previousPage;
     var ok = await updateEntry(editingId, {
       category: document.getElementById('category').value,
       exercise: document.getElementById('exerciseName').value.trim(),
@@ -1315,11 +1408,19 @@ document.getElementById('workoutForm').addEventListener('submit', async function
     });
 
     btn.disabled    = false;
-    btn.textContent = 'Update';
+    btn.textContent = 'Update workout';
 
     if (!ok) { return; }
-    cancelEdit();
-    showSavedNotice();
+    cancelEdit(false);
+    await loadAndRender();
+
+    if (returnPage && returnPage !== 'log') {
+      navigateTo(returnPage);
+      showConfirmNotice('Workout updated', false);
+    } else {
+      showSavedNotice('Workout updated');
+    }
+    return;
   } else {
     var saved = await insertEntry({
       date:     todayISO(),
@@ -1346,8 +1447,27 @@ document.getElementById('workoutForm').addEventListener('submit', async function
   await loadAndRender();
 });
 
-// Cancel button
-document.getElementById('cancelBtn').addEventListener('click', cancelEdit);
+// Cancel button returns to previousPage without a success message
+document.getElementById('cancelBtn').addEventListener('click', function () {
+  cancelEdit(true);
+});
+
+// Escape key cancels edit mode when no popup/modal/menu is open
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || editingId === null) { return; }
+
+  var authModal = document.getElementById('authModal');
+  var exModal   = document.getElementById('ex-modal');
+  var menu      = document.getElementById('mobileMenu');
+
+  if ((authModal && !authModal.hidden) ||
+      (exModal && !exModal.hidden) ||
+      (menu && !menu.hidden)) {
+    return;
+  }
+
+  cancelEdit(true);
+});
 
 // Regenerate set rows when the sets count changes (clamped to 1..30)
 document.getElementById('numSets').addEventListener('input', function () {
