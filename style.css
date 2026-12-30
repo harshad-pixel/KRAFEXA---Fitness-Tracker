@@ -587,6 +587,12 @@ select:focus {
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
+#ex-panel-library .ex-card {
+  background: #080a0d;
+  color: #f7fafc;
+  border-color: #2d3748;
+}
+
 .ex-card:focus-visible {
   transform: translateY(-4px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
@@ -602,12 +608,13 @@ select:focus {
 }
 
 /* Image / placeholder area at the top of the card */
-.ex-card-img {
+#ex-panel-library .ex-card-img {
   width: 100%;
   aspect-ratio: 4 / 3;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
   display: block;
-  background: #e2e8f0;
+  background: #080a0d;
   /* grey placeholder when no image */
 }
 
@@ -632,6 +639,10 @@ select:focus {
   font-weight: 700;
   color: #2d3748;
   line-height: 1.3;
+}
+
+#ex-panel-library .ex-card-name {
+  color: #f7fafc;
 }
 
 /* Muscle chip tags */
@@ -841,10 +852,30 @@ select:focus {
 .ex-modal-image {
   width: 100%;
   aspect-ratio: 4 / 3;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
   border-radius: 8px;
   display: block;
-  background: #cadcf3;
+  background: #111827;
+}
+
+/* Crop only the extra-wide frames; keep the full model visible in other images. */
+#ex-panel-library .ex-card-img[src*="/barbell-bench-press/"],
+#ex-panel-library .ex-card-img[src*="/push-up/"],
+#ex-panel-library .ex-card-img[src*="/dumbbell-pullover/"],
+#ex-panel-library .ex-card-img[src*="/leg-curl/"],
+#ex-panel-library .ex-card-img[src*="/skull-crusher/"],
+#ex-panel-library .ex-card-img[src*="/dead-bug/"],
+#ex-panel-library .ex-card-img[src*="/bear-crawl/"],
+.ex-modal-image[src*="/barbell-bench-press/"],
+.ex-modal-image[src*="/push-up/"],
+.ex-modal-image[src*="/dumbbell-pullover/"],
+.ex-modal-image[src*="/leg-curl/"],
+.ex-modal-image[src*="/skull-crusher/"],
+.ex-modal-image[src*="/dead-bug/"],
+.ex-modal-image[src*="/bear-crawl/"] {
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
 }
 
 .ex-modal-img-placeholder {
