@@ -1593,6 +1593,10 @@ select:focus {
 }
 
 /* Exercise input with search icon */
+.log-exercise-picker {
+  position: relative;
+}
+
 .log-search-wrap {
   position: relative;
   display: flex;
@@ -1618,6 +1622,66 @@ select:focus {
   background: #ffffff;
   border-color: #4299e1;
   box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.2);
+}
+
+.log-exercise-suggestions {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #cbd5e0;
+  border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
+}
+
+.log-exercise-hint {
+  padding: 0.55rem 0.8rem 0.35rem;
+  color: #718096;
+  font-size: 0.8rem;
+}
+
+.log-exercise-listbox {
+  max-height: 16rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.log-exercise-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.65rem 0.8rem;
+  color: #2d3748;
+  cursor: pointer;
+}
+
+.log-exercise-option + .log-exercise-option {
+  border-top: 1px solid #edf2f7;
+}
+
+.log-exercise-option.is-active,
+.log-exercise-option:hover {
+  background: #ebf8ff;
+}
+
+.log-exercise-option:focus-visible {
+  outline: 2px solid #2b6cb0;
+  outline-offset: -2px;
+}
+
+.log-exercise-yours {
+  flex: 0 0 auto;
+  padding: 0.15rem 0.45rem;
+  color: #2c5282;
+  background: #ebf8ff;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
 }
 
 /* Unit toggle + Sets stepper side by side */

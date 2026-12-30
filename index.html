@@ -142,14 +142,23 @@
                   <!-- Exercise input with search icon -->
                   <div class="form-group log-section">
                     <label for="exerciseName">Exercise</label>
-                    <div class="log-search-wrap">
-                      <svg class="log-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                        aria-hidden="true">
-                        <circle cx="11" cy="11" r="8" />
-                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                      </svg>
-                      <input type="text" id="exerciseName" maxlength="80" placeholder="e.g. Bench Press" />
+                    <div class="log-exercise-picker">
+                      <div class="log-search-wrap">
+                        <svg class="log-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                          aria-hidden="true">
+                          <circle cx="11" cy="11" r="8" />
+                          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        </svg>
+                        <input type="text" id="exerciseName" maxlength="80" placeholder="e.g. Bench Press"
+                          role="combobox" aria-expanded="false" aria-controls="exerciseSuggestions"
+                          aria-autocomplete="list" autocomplete="off" />
+                      </div>
+                      <div class="log-exercise-suggestions" id="exerciseSuggestionPanel" hidden>
+                        <div class="log-exercise-hint" id="exerciseSuggestionHint" hidden></div>
+                        <div class="log-exercise-listbox" id="exerciseSuggestions" role="listbox"
+                          aria-label="Exercise suggestions"></div>
+                      </div>
                     </div>
                   </div>
 
@@ -601,6 +610,7 @@
   <script src="muscles-data.js"></script>
   <script src="warmups-data.js"></script>
   <script src="exercises.js"></script>
+  <script src="exercise-catalog.js"></script>
   <script src="app.js"></script>
 </body>
 
