@@ -14,10 +14,10 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // =============================================================
 
 // Pages that require a logged-in session
-var PROTECTED_PAGES = ['log', 'today', 'history'];
+var PROTECTED_PAGES = ['log', 'today', 'history', 'progress'];
 
 // Pages that are always public
-var PUBLIC_PAGES = ['home', 'exercises', 'progress', 'settings', 'help'];
+var PUBLIC_PAGES = ['home', 'exercises', 'settings', 'help'];
 
 // All page keys known to the router
 var PAGE_IDS = PUBLIC_PAGES.concat(PROTECTED_PAGES);
@@ -637,9 +637,15 @@ function handleAuthChange(user) {
     historySearchQuery    = '';
     historyCategoryFilter = 'All';
     historyVisibleDays    = 10;
+    progressExerciseKey   = '';
+    progressExerciseFilter = '';
     document.getElementById('entryList').innerHTML      = '';
     document.getElementById('entryListToday').innerHTML = '';
     document.getElementById('todayInLog').innerHTML     = '';
+    var progContent = document.getElementById('progressContent');
+    var progState   = document.getElementById('progressState');
+    if (progContent) { progContent.hidden = true; }
+    if (progState)   { progState.innerHTML = ''; }
 
     // Navigate to exercises (public) if currently on a protected page
     var current = location.hash.replace('#', '');
@@ -1168,6 +1174,7 @@ function rerenderAllListsFromCache() {
   var todayEntries = cachedEntries.filter(function (e) { return e.date === todayISO(); });
   renderTodayPage(todayEntries);
   renderTodayInLog(todayEntries);
+  renderProgressPage(cachedEntries);
 }
 
 // Wire category chips → hidden #category select
@@ -1237,11 +1244,13 @@ document.getElementById('logSetsPlus').addEventListener('click', function () {
 async function loadAndRender() {
   renderTodaySkeleton();
   renderHistorySkeleton();
+  renderProgressSkeleton();
 
   var entries = await fetchEntries();
   if (entries === null) {
     renderTodayError();
     renderHistoryError();
+    renderProgressError();
     return;
   }
   cachedEntries = entries;
@@ -1251,7 +1260,742 @@ async function loadAndRender() {
   var todayEntries = entries.filter(function (e) { return e.date === todayISO(); });
   renderTodayPage(todayEntries);
   renderTodayInLog(todayEntries);
+  renderProgressPage(entries);
 }
+
+// =============================================================
+// -- Progress page (#progress) --
+// =============================================================
+
+var progressExerciseKey    = '';
+var progressExerciseFilter = '';
+var progressRange          = '3M';
+var progressUnit           = null; // initialized lazily from loadUnit()
+var progressMetricByType   = {
+  strength:   'topWeight',
+  bodyweight: 'bestReps',
+  timed:      'longestHold',
+  cardio:     'duration'
+};
+
+var PROGRESS_METRICS = {
+  strength: [
+    { key: 'topWeight', label: 'Top weight' },
+    { key: 'est1rm',    label: 'Est. 1RM' },
+    { key: 'volume',    label: 'Volume' }
+  ],
+  bodyweight: [
+    { key: 'bestReps',  label: 'Best reps in a set' },
+    { key: 'totalReps', label: 'Total reps' }
+  ],
+  timed: [
+    { key: 'longestHold', label: 'Longest hold' },
+    { key: 'totalTime',   label: 'Total time' }
+  ],
+  cardio: [
+    { key: 'duration', label: 'Duration' },
+    { key: 'distance', label: 'Distance' },
+    { key: 'pace',     label: 'Pace' }
+  ]
+};
+
+function normalizeExerciseKey(name) {
+  return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function round1(n) {
+  return Math.round(n * 10) / 10;
+}
+
+function convertWeight(val, fromUnit, toUnit) {
+  var num = Number(val) || 0;
+  if (fromUnit === toUnit) { return round1(num); }
+  if (fromUnit === 'kg' && toUnit === 'lbs') { return round1(num * 2.20462); }
+  if (fromUnit === 'lbs' && toUnit === 'kg') { return round1(num / 2.20462); }
+  return round1(num);
+}
+
+function convertDistance(val, fromUnit, toUnit) {
+  var num = Number(val) || 0;
+  if (fromUnit === toUnit) { return round1(num); }
+  if (fromUnit === 'kg' && toUnit === 'lbs') { return round1(num * 0.621371); }
+  if (fromUnit === 'lbs' && toUnit === 'kg') { return round1(num / 0.621371); }
+  return round1(num);
+}
+
+function isWithinLastDays(isoDate, days) {
+  var d = parseISODateLocal(isoDate);
+  var now = new Date();
+  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var diffDays = (today.getTime() - d.getTime()) / (1000 * 60 * 60 * 24);
+  return diffDays >= 0 && diffDays <= days;
+}
+
+function getRangeCutoffISO(range) {
+  if (range === 'All') { return null; }
+  var now = new Date();
+  var d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (range === '4W') { d.setDate(d.getDate() - 28); }
+  else if (range === '3M') { d.setDate(d.getDate() - 90); }
+  else if (range === '6M') { d.setDate(d.getDate() - 180); }
+  else if (range === '1Y') { d.setDate(d.getDate() - 365); }
+  var mm = String(d.getMonth() + 1).padStart(2, '0');
+  var dd = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + mm + '-' + dd;
+}
+
+function formatProgressShortDate(iso) {
+  return parseISODateLocal(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+function formatMetricValue(metricKey, val, unit) {
+  if (val === null || val === undefined || !Number.isFinite(val)) { return '-'; }
+  var distUnit = getDistanceUnit(unit);
+  if (metricKey === 'topWeight' || metricKey === 'est1rm') {
+    return round1(val).toLocaleString() + ' ' + unit;
+  }
+  if (metricKey === 'volume') {
+    return Math.round(val).toLocaleString() + ' ' + unit;
+  }
+  if (metricKey === 'bestReps' || metricKey === 'totalReps') {
+    return Math.round(val) + ' reps';
+  }
+  if (metricKey === 'longestHold' || metricKey === 'totalTime' || metricKey === 'duration') {
+    return formatTotalTime(val);
+  }
+  if (metricKey === 'distance') {
+    return round1(val) + ' ' + distUnit;
+  }
+  if (metricKey === 'pace') {
+    var secsPerUnit = Math.round(val * 60);
+    return formatDuration(secsPerUnit) + ' /' + distUnit;
+  }
+  return String(round1(val));
+}
+
+function renderProgressSkeleton() {
+  var stateEl   = document.getElementById('progressState');
+  var contentEl = document.getElementById('progressContent');
+  if (contentEl) { contentEl.hidden = true; }
+  if (!stateEl)  { return; }
+  stateEl.innerHTML = '';
+
+  for (var i = 0; i < 3; i++) {
+    var card = document.createElement('div');
+    card.className = 'today-skeleton-card';
+    card.setAttribute('aria-hidden', 'true');
+    var l1 = document.createElement('div');
+    l1.className = 'today-skeleton-line short';
+    var l2 = document.createElement('div');
+    l2.className = 'today-skeleton-line med';
+    var l3 = document.createElement('div');
+    l3.className = 'today-skeleton-line full';
+    card.appendChild(l1);
+    card.appendChild(l2);
+    card.appendChild(l3);
+    stateEl.appendChild(card);
+  }
+}
+
+function renderProgressError() {
+  var stateEl   = document.getElementById('progressState');
+  var contentEl = document.getElementById('progressContent');
+  if (contentEl) { contentEl.hidden = true; }
+  if (!stateEl)  { return; }
+  stateEl.innerHTML = '';
+
+  var banner = document.createElement('div');
+  banner.className = 'today-error-banner';
+  banner.setAttribute('role', 'alert');
+
+  var msg = document.createElement('span');
+  msg.textContent = 'Could not load your workouts. Please try again.';
+
+  var retryBtn = document.createElement('button');
+  retryBtn.type        = 'button';
+  retryBtn.className   = 'today-retry-btn';
+  retryBtn.textContent = 'Try again';
+  retryBtn.addEventListener('click', function () { loadAndRender(); });
+
+  banner.appendChild(msg);
+  banner.appendChild(retryBtn);
+  stateEl.appendChild(banner);
+}
+
+// Compute daily aggregated stats for a single exercise in the chosen unit
+function computeExerciseDailyData(exerciseEntries, type, targetUnit) {
+  var byDate = {};
+  exerciseEntries.forEach(function (entry) {
+    if (!byDate[entry.date]) { byDate[entry.date] = []; }
+    byDate[entry.date].push(entry);
+  });
+
+  var datesAsc = Object.keys(byDate).sort();
+  return datesAsc.map(function (date) {
+    var list = byDate[date];
+    var topWeight = null, topWeightReps = 0, est1rm = null, volume = 0;
+    var bestReps = 0, totalReps = 0;
+    var longestHold = 0, totalTime = 0;
+    var duration = 0, distance = 0, hasDistance = false;
+
+    list.forEach(function (entry) {
+      var sets = entry.sets || [];
+      sets.forEach(function (s) {
+        var kind = s.kind || 'strength';
+        if (kind === 'strength') {
+          var w = convertWeight(s.weight, entry.unit, targetUnit);
+          var r = Number(s.reps) || 0;
+          if (topWeight === null || w > topWeight || (w === topWeight && r > topWeightReps)) {
+            topWeight = w;
+            topWeightReps = r;
+          }
+          if (r >= 1 && r <= 12) {
+            var e1 = round1(w * (1 + r / 30));
+            if (est1rm === null || e1 > est1rm) { est1rm = e1; }
+          }
+          volume += w * r;
+        } else if (kind === 'bodyweight') {
+          var br = Number(s.reps) || 0;
+          if (br > bestReps) { bestReps = br; }
+          totalReps += br;
+        } else if (kind === 'timed') {
+          var ts = Number(s.seconds) || 0;
+          if (ts > longestHold) { longestHold = ts; }
+          totalTime += ts;
+        } else if (kind === 'cardio') {
+          var cs = Number(s.seconds) || 0;
+          duration += cs;
+          if (s.distance !== undefined && s.distance !== null && s.distance !== '') {
+            var d = convertDistance(s.distance, entry.unit, targetUnit);
+            distance += d;
+            hasDistance = true;
+          }
+        }
+      });
+    });
+
+    var pace = (hasDistance && distance > 0) ? (duration / 60) / distance : null;
+
+    return {
+      date: date,
+      entries: list,
+      topWeight: topWeight,
+      topWeightReps: topWeightReps,
+      est1rm: est1rm,
+      volume: round1(volume),
+      bestReps: bestReps,
+      totalReps: totalReps,
+      longestHold: longestHold,
+      totalTime: totalTime,
+      duration: duration,
+      distance: hasDistance ? round1(distance) : null,
+      pace: pace
+    };
+  });
+}
+
+function getMetricValFromDay(day, metricKey) {
+  return (day && day[metricKey] !== undefined) ? day[metricKey] : null;
+}
+
+function isBetterMetric(metricKey, candidate, best) {
+  if (candidate === null || !Number.isFinite(candidate)) { return false; }
+  if (best === null || !Number.isFinite(best)) { return true; }
+  if (metricKey === 'pace') { return candidate < best; } // faster pace = fewer mins per km/mi
+  return candidate > best;
+}
+
+function renderProgressPage(allEntries) {
+  var stateEl   = document.getElementById('progressState');
+  var contentEl = document.getElementById('progressContent');
+  if (!stateEl || !contentEl) { return; }
+
+  allEntries = allEntries || [];
+  if (progressUnit === null) { progressUnit = loadUnit(); }
+
+  if (allEntries.length === 0) {
+    contentEl.hidden = true;
+    stateEl.innerHTML = '';
+
+    var empty = document.createElement('div');
+    empty.className = 'today-empty-state';
+    empty.innerHTML =
+      '<svg class="today-empty-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg>';
+
+    var title = document.createElement('p');
+    title.className   = 'today-empty-title';
+    title.textContent = 'Log a workout to see your progress';
+
+    var btn = document.createElement('a');
+    btn.href        = '#log';
+    btn.className   = 'today-cta-btn';
+    btn.textContent = 'Log workout';
+
+    empty.appendChild(title);
+    empty.appendChild(btn);
+    stateEl.appendChild(empty);
+    return;
+  }
+
+  stateEl.innerHTML = '';
+  contentEl.hidden  = false;
+
+  // Group entries by normalized exercise name (fetchEntries is newest-first)
+  var exMap = {};
+  var exOrder = [];
+  allEntries.forEach(function (entry) {
+    var key = normalizeExerciseKey(entry.exercise);
+    if (!key) { return; }
+    if (!exMap[key]) {
+      exMap[key] = { key: key, name: entry.exercise.trim(), entries: [] };
+      exOrder.push(key);
+    }
+    exMap[key].entries.push(entry);
+  });
+
+  if (exOrder.length === 0) { return; }
+
+  if (!progressExerciseKey || !exMap[progressExerciseKey]) {
+    progressExerciseKey = exOrder[0];
+  }
+
+  // Populate searchable exercise select
+  var selectEl = document.getElementById('progressExerciseSelect');
+  var filterQ  = progressExerciseFilter.trim().toLowerCase();
+  var filteredKeys = exOrder.filter(function (k) {
+    return !filterQ || exMap[k].name.toLowerCase().indexOf(filterQ) !== -1;
+  });
+  if (filteredKeys.length === 0) { filteredKeys = exOrder; }
+
+  selectEl.innerHTML = '';
+  filteredKeys.forEach(function (k) {
+    var opt = document.createElement('option');
+    opt.value       = k;
+    opt.textContent = exMap[k].name;
+    selectEl.appendChild(opt);
+  });
+  if (filteredKeys.indexOf(progressExerciseKey) !== -1) {
+    selectEl.value = progressExerciseKey;
+  } else {
+    progressExerciseKey = filteredKeys[0];
+    selectEl.value = progressExerciseKey;
+  }
+
+  // Sync unit toggle & range chips
+  document.querySelectorAll('#progressUnitToggle .log-seg-btn').forEach(function (btn) {
+    var active = btn.dataset.unit === progressUnit;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  document.querySelectorAll('#progressRangeChips .progress-chip').forEach(function (btn) {
+    var active = btn.dataset.range === progressRange;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  // Determine exercise type from most recent entry
+  var chosen = exMap[progressExerciseKey];
+  var latestEntry = chosen.entries[0];
+  var type = (latestEntry.sets && latestEntry.sets[0] && latestEntry.sets[0].kind) ? latestEntry.sets[0].kind : 'strength';
+
+  // Render metric chips for this type
+  var metrics = PROGRESS_METRICS[type] || PROGRESS_METRICS.strength;
+  var activeMetric = progressMetricByType[type] || metrics[0].key;
+  if (!metrics.some(function (m) { return m.key === activeMetric; })) {
+    activeMetric = metrics[0].key;
+    progressMetricByType[type] = activeMetric;
+  }
+
+  var metricContainer = document.getElementById('progressMetricChips');
+  metricContainer.innerHTML = '';
+  metrics.forEach(function (m) {
+    var chip = document.createElement('button');
+    chip.type      = 'button';
+    chip.className = 'progress-chip' + (m.key === activeMetric ? ' active' : '');
+    chip.textContent = m.label;
+    chip.setAttribute('aria-pressed', String(m.key === activeMetric));
+    chip.addEventListener('click', function () {
+      progressMetricByType[type] = m.key;
+      renderProgressPage(cachedEntries);
+    });
+    metricContainer.appendChild(chip);
+  });
+
+  // Compute all daily data (for PRs & recent sessions) and range-filtered data (for chart)
+  var allDays = computeExerciseDailyData(chosen.entries, type, progressUnit);
+  var cutoff  = getRangeCutoffISO(progressRange);
+  var rangeDays = allDays.filter(function (day) {
+    return !cutoff || day.date >= cutoff;
+  });
+
+  var metricObj = metrics.find(function (m) { return m.key === activeMetric; }) || metrics[0];
+  document.getElementById('progressChartTitle').textContent = chosen.name + ' \u2014 ' + metricObj.label;
+  document.getElementById('progressChartSub').textContent   = rangeDays.length + (rangeDays.length === 1 ? ' session' : ' sessions') + ' in range';
+
+  // Build points for the selected metric
+  var points = [];
+  rangeDays.forEach(function (day) {
+    var v = getMetricValFromDay(day, activeMetric);
+    if (v !== null && Number.isFinite(v)) {
+      points.push({ date: day.date, value: v });
+    }
+  });
+
+  renderProgressChart(points, activeMetric, metricObj.label, chosen.name);
+  renderProgressPRCards(allDays, type, progressUnit);
+  renderProgressRecentSessions(allDays, activeMetric, progressUnit);
+}
+
+function renderProgressChart(points, metricKey, metricLabel, exerciseName) {
+  var wrap    = document.getElementById('progressChartWrap');
+  var noteEl  = document.getElementById('progressChartNote');
+  var tooltip = document.getElementById('progressTooltip');
+  wrap.innerHTML = '';
+  noteEl.hidden  = true;
+  tooltip.hidden = true;
+
+  if (points.length === 0) {
+    var emptyMsg = document.createElement('p');
+    emptyMsg.className   = 'progress-chart-empty';
+    emptyMsg.textContent = 'No data in this range';
+    wrap.appendChild(emptyMsg);
+    return;
+  }
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var W = 680, H = 260;
+  var padL = 56, padR = 20, padT = 20, padB = 34;
+  var plotW = W - padL - padR;
+  var plotH = H - padT - padB;
+
+  var vals = points.map(function (p) { return p.value; });
+  var minV = Math.min.apply(null, vals);
+  var maxV = Math.max.apply(null, vals);
+  if (minV === maxV) {
+    var spread = Math.max(1, Math.abs(minV) * 0.1);
+    minV = Math.max(0, minV - spread);
+    maxV = maxV + spread;
+  } else {
+    var pad = (maxV - minV) * 0.12;
+    minV = Math.max(0, minV - pad);
+    maxV = maxV + pad;
+  }
+
+  function xAt(i) {
+    if (points.length === 1) { return padL + plotW / 2; }
+    return padL + (i / (points.length - 1)) * plotW;
+  }
+  function yAt(v) {
+    return padT + plotH - ((v - minV) / (maxV - minV)) * plotH;
+  }
+
+  var svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svg.setAttribute('class', 'progress-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label',
+    exerciseName + ' ' + metricLabel + ' chart across ' + points.length +
+    ' sessions, from ' + formatMetricValue(metricKey, points[0].value, progressUnit) +
+    ' to ' + formatMetricValue(metricKey, points[points.length - 1].value, progressUnit));
+
+  // Horizontal grid lines + Y axis labels (4 steps)
+  var ySteps = 4;
+  for (var gi = 0; gi <= ySteps; gi++) {
+    var gv = minV + (gi / ySteps) * (maxV - minV);
+    var gy = yAt(gv);
+
+    var line = document.createElementNS(SVG_NS, 'line');
+    line.setAttribute('x1', padL);
+    line.setAttribute('x2', W - padR);
+    line.setAttribute('y1', gy);
+    line.setAttribute('y2', gy);
+    line.setAttribute('class', 'progress-grid-line');
+    svg.appendChild(line);
+
+    var lbl = document.createElementNS(SVG_NS, 'text');
+    lbl.setAttribute('x', padL - 8);
+    lbl.setAttribute('y', gy + 4);
+    lbl.setAttribute('text-anchor', 'end');
+    lbl.setAttribute('class', 'progress-axis-label');
+    lbl.textContent = (metricKey === 'duration' || metricKey === 'totalTime' || metricKey === 'longestHold')
+      ? formatTotalTime(gv)
+      : (metricKey === 'pace' ? formatDuration(Math.round(gv * 60)) : String(round1(gv)));
+    svg.appendChild(lbl);
+  }
+
+  // X axis labels (thinned to max ~6 labels)
+  var labelStep = Math.max(1, Math.ceil(points.length / 6));
+  points.forEach(function (p, i) {
+    if (i % labelStep !== 0 && i !== points.length - 1) { return; }
+    var xLbl = document.createElementNS(SVG_NS, 'text');
+    xLbl.setAttribute('x', xAt(i));
+    xLbl.setAttribute('y', H - 10);
+    xLbl.setAttribute('text-anchor', 'middle');
+    xLbl.setAttribute('class', 'progress-axis-label');
+    xLbl.textContent = formatProgressShortDate(p.date);
+    svg.appendChild(xLbl);
+  });
+
+  // Polyline & subtle area fill when >= 2 points
+  if (points.length >= 2) {
+    var polyPoints = points.map(function (p, i) { return xAt(i) + ',' + yAt(p.value); }).join(' ');
+    var areaPoints = padL + ',' + (padT + plotH) + ' ' + polyPoints + ' ' + (padL + plotW) + ',' + (padT + plotH);
+
+    var area = document.createElementNS(SVG_NS, 'polygon');
+    area.setAttribute('points', areaPoints);
+    area.setAttribute('class', 'progress-area');
+    svg.appendChild(area);
+
+    var polyline = document.createElementNS(SVG_NS, 'polyline');
+    polyline.setAttribute('points', polyPoints);
+    polyline.setAttribute('class', 'progress-line');
+    svg.appendChild(polyline);
+  }
+
+  function showTooltip(dotEl, p) {
+    tooltip.textContent = formatHistoryDateLabel(p.date) + ' \u00B7 ' + formatMetricValue(metricKey, p.value, progressUnit);
+    tooltip.hidden = false;
+    var wrapRect = wrap.getBoundingClientRect();
+    var dotRect  = dotEl.getBoundingClientRect();
+    var cardRect = wrap.parentElement.getBoundingClientRect();
+    var leftPx = (dotRect.left - cardRect.left) + (dotRect.width / 2);
+    var topPx  = (dotRect.top - cardRect.top);
+    // Clamp horizontally within card
+    leftPx = Math.max(60, Math.min(cardRect.width - 60, leftPx));
+    tooltip.style.left = leftPx + 'px';
+    tooltip.style.top  = Math.max(36, topPx) + 'px';
+    void wrapRect;
+  }
+
+  // Interactive focusable dots
+  points.forEach(function (p, i) {
+    var cx = xAt(i);
+    var cy = yAt(p.value);
+    var dot = document.createElementNS(SVG_NS, 'circle');
+    dot.setAttribute('cx', cx);
+    dot.setAttribute('cy', cy);
+    dot.setAttribute('r', points.length === 1 ? 6 : 4.5);
+    dot.setAttribute('class', 'progress-dot');
+    dot.setAttribute('tabindex', '0');
+    dot.setAttribute('role', 'button');
+    dot.setAttribute('aria-label', formatHistoryDateLabel(p.date) + ': ' + formatMetricValue(metricKey, p.value, progressUnit));
+
+    dot.addEventListener('mouseenter', function () { showTooltip(dot, p); });
+    dot.addEventListener('focus',      function () { showTooltip(dot, p); });
+    dot.addEventListener('click',      function () { showTooltip(dot, p); });
+    dot.addEventListener('mouseleave', function () { tooltip.hidden = true; });
+    dot.addEventListener('blur',       function () { tooltip.hidden = true; });
+
+    svg.appendChild(dot);
+  });
+
+  wrap.appendChild(svg);
+
+  if (points.length === 1) {
+    noteEl.textContent = 'Log more sessions to see a trend';
+    noteEl.hidden = false;
+  }
+}
+
+function renderProgressPRCards(allDays, type, unit) {
+  var grid = document.getElementById('progressPrGrid');
+  grid.innerHTML = '';
+
+  function findBest(metricKey) {
+    var best = null, date = null, reps = 0;
+    allDays.forEach(function (d) {
+      var v = getMetricValFromDay(d, metricKey);
+      if (isBetterMetric(metricKey, v, best)) {
+        best = v;
+        date = d.date;
+        reps = d.topWeightReps || 0;
+      }
+    });
+    return { value: best, date: date, reps: reps };
+  }
+
+  var lastDate = allDays.length ? allDays[allDays.length - 1].date : null;
+  var cards = [];
+
+  if (type === 'strength') {
+    var hw  = findBest('topWeight');
+    var e1  = findBest('est1rm');
+    var vol = findBest('volume');
+    cards = [
+      { label: 'Heaviest weight', value: hw.value !== null ? formatMetricValue('topWeight', hw.value, unit) + ' (' + hw.reps + ' reps)' : '-', date: hw.date },
+      { label: 'Best est. 1RM',   value: formatMetricValue('est1rm', e1.value, unit), date: e1.date },
+      { label: 'Best volume',     value: formatMetricValue('volume', vol.value, unit), date: vol.date },
+      { label: 'Sessions logged', value: String(allDays.length), date: null }
+    ];
+  } else if (type === 'bodyweight') {
+    var br = findBest('bestReps');
+    var tr = findBest('totalReps');
+    cards = [
+      { label: 'Best reps in a set', value: formatMetricValue('bestReps', br.value, unit), date: br.date },
+      { label: 'Best total reps',    value: formatMetricValue('totalReps', tr.value, unit), date: tr.date },
+      { label: 'Sessions logged',    value: String(allDays.length), date: null },
+      { label: 'Last session',       value: lastDate ? formatHistoryDateLabel(lastDate) : '-', date: null }
+    ];
+  } else if (type === 'timed') {
+    var lh = findBest('longestHold');
+    var tt = findBest('totalTime');
+    cards = [
+      { label: 'Longest hold',    value: formatMetricValue('longestHold', lh.value, unit), date: lh.date },
+      { label: 'Best total time', value: formatMetricValue('totalTime', tt.value, unit), date: tt.date },
+      { label: 'Sessions logged', value: String(allDays.length), date: null },
+      { label: 'Last session',    value: lastDate ? formatHistoryDateLabel(lastDate) : '-', date: null }
+    ];
+  } else {
+    var dur  = findBest('duration');
+    var dist = findBest('distance');
+    var pace = findBest('pace');
+    cards = [
+      { label: 'Longest duration', value: formatMetricValue('duration', dur.value, unit), date: dur.date },
+      { label: 'Longest distance', value: formatMetricValue('distance', dist.value, unit), date: dist.date },
+      { label: 'Fastest pace',     value: formatMetricValue('pace', pace.value, unit), date: pace.date },
+      { label: 'Sessions logged',  value: String(allDays.length), date: null }
+    ];
+  }
+
+  cards.forEach(function (c) {
+    var el = document.createElement('div');
+    el.className = 'progress-pr-card';
+
+    var top = document.createElement('div');
+    top.className = 'progress-pr-top';
+
+    var lbl = document.createElement('span');
+    lbl.className   = 'progress-pr-label';
+    lbl.textContent = c.label;
+    top.appendChild(lbl);
+
+    if (c.date && isWithinLastDays(c.date, 7)) {
+      var badge = document.createElement('span');
+      badge.className   = 'progress-new-pr';
+      badge.textContent = 'New PR';
+      top.appendChild(badge);
+    }
+
+    var val = document.createElement('div');
+    val.className   = 'progress-pr-value';
+    val.textContent = c.value;
+
+    el.appendChild(top);
+    el.appendChild(val);
+
+    if (c.date) {
+      var dt = document.createElement('div');
+      dt.className   = 'progress-pr-date';
+      dt.textContent = formatHistoryDateLabel(c.date);
+      el.appendChild(dt);
+    }
+
+    grid.appendChild(el);
+  });
+}
+
+function renderProgressRecentSessions(allDays, activeMetric, unit) {
+  var list = document.getElementById('progressRecentList');
+  list.innerHTML = '';
+
+  // Determine overall PR value for the active metric to star PR days
+  var bestVal = null;
+  allDays.forEach(function (d) {
+    var v = getMetricValFromDay(d, activeMetric);
+    if (isBetterMetric(activeMetric, v, bestVal)) { bestVal = v; }
+  });
+
+  var recent = allDays.slice().reverse().slice(0, 10);
+  recent.forEach(function (day) {
+    var row = document.createElement('div');
+    row.className = 'progress-session-row';
+
+    var top = document.createElement('div');
+    top.className = 'progress-session-top';
+
+    var dateEl = document.createElement('span');
+    dateEl.className   = 'progress-session-date';
+    dateEl.textContent = formatHistoryDateLabel(day.date);
+
+    var metricVal = getMetricValFromDay(day, activeMetric);
+    var isPR = (bestVal !== null && metricVal !== null && metricVal === bestVal);
+
+    var metricEl = document.createElement('span');
+    metricEl.className = 'progress-session-metric';
+    if (isPR) {
+      var star = document.createElement('span');
+      star.className   = 'progress-pr-star';
+      star.setAttribute('aria-label', 'Personal record');
+      star.textContent = '\u2605';
+      metricEl.appendChild(star);
+    }
+    var valText = document.createElement('span');
+    valText.textContent = formatMetricValue(activeMetric, metricVal, unit);
+    metricEl.appendChild(valText);
+
+    top.appendChild(dateEl);
+    top.appendChild(metricEl);
+    row.appendChild(top);
+
+    var chips = document.createElement('div');
+    chips.className = 'today-set-chips';
+    var setIdx = 0;
+    day.entries.forEach(function (entry) {
+      (entry.sets || []).forEach(function (s) {
+        setIdx += 1;
+        var chip = document.createElement('span');
+        chip.className = 'today-set-chip';
+
+        var num = document.createElement('span');
+        num.className   = 'today-set-num';
+        num.textContent = String(setIdx);
+
+        var txt = document.createElement('span');
+        txt.textContent = formatSetText(s, entry.unit);
+
+        chip.appendChild(num);
+        chip.appendChild(txt);
+        chips.appendChild(chip);
+      });
+    });
+    row.appendChild(chips);
+
+    list.appendChild(row);
+  });
+}
+
+// Wire Progress controls
+var progSearchEl = document.getElementById('progressExerciseSearch');
+if (progSearchEl) {
+  progSearchEl.addEventListener('input', function () {
+    progressExerciseFilter = this.value;
+    renderProgressPage(cachedEntries);
+  });
+}
+
+var progSelectEl = document.getElementById('progressExerciseSelect');
+if (progSelectEl) {
+  progSelectEl.addEventListener('change', function () {
+    progressExerciseKey = this.value;
+    renderProgressPage(cachedEntries);
+  });
+}
+
+document.querySelectorAll('#progressUnitToggle .log-seg-btn').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    progressUnit = this.dataset.unit;
+    renderProgressPage(cachedEntries);
+  });
+});
+
+document.querySelectorAll('#progressRangeChips .progress-chip').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    progressRange = this.dataset.range;
+    renderProgressPage(cachedEntries);
+  });
+});
 
 // -- History page (#history) state, helpers & renderer --
 

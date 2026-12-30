@@ -79,6 +79,7 @@
         <a href="#log" class="sidebar-link" data-page="log">Log workout</a>
         <a href="#today" class="sidebar-link" data-page="today">Today</a>
         <a href="#history" class="sidebar-link" data-page="history">History</a>
+        <a href="#progress" class="sidebar-link" data-page="progress">Progress</a>
         <a href="#exercises" class="sidebar-link" data-page="exercises">Exercises</a>
         <a href="#settings" class="sidebar-link" data-page="settings">Settings</a>
       </nav>
@@ -328,8 +329,80 @@
         </section>
 
         <section id="page-progress" class="page" data-page="progress" hidden>
-          <h1>Progress</h1>
-          <p class="coming-soon">Coming soon</p>
+          <div class="today-header">
+            <div>
+              <h1>Progress</h1>
+              <p class="today-date">Track your strength, endurance, and personal records</p>
+            </div>
+            <a href="#log" class="today-cta-btn">Log workout</a>
+          </div>
+
+          <!-- Loading / error / empty containers -->
+          <div id="progressState"></div>
+
+          <!-- Main content (shown when the user has logged entries) -->
+          <div id="progressContent" hidden>
+
+            <!-- Controls card -->
+            <div class="progress-controls-card">
+              <div class="progress-controls-top">
+                <div class="progress-picker-group">
+                  <label class="progress-label" for="progressExerciseSelect">Exercise</label>
+                  <div class="progress-picker-row">
+                    <input type="search" id="progressExerciseSearch" placeholder="Filter exercises" aria-label="Filter exercises" />
+                    <select id="progressExerciseSelect" aria-label="Select exercise"></select>
+                  </div>
+                </div>
+
+                <div class="progress-unit-wrap">
+                  <span class="progress-label" id="progressUnitLabel">Unit</span>
+                  <div class="log-segmented progress-unit-toggle" id="progressUnitToggle" role="group" aria-labelledby="progressUnitLabel">
+                    <button type="button" class="log-seg-btn" data-unit="kg" aria-pressed="true">kg</button>
+                    <button type="button" class="log-seg-btn" data-unit="lbs" aria-pressed="false">lbs</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="progress-chip-rows">
+                <div class="progress-chip-group">
+                  <span class="progress-label">Range</span>
+                  <div class="progress-chips" id="progressRangeChips" role="group" aria-label="Time range">
+                    <button type="button" class="progress-chip" data-range="4W" aria-pressed="false">4W</button>
+                    <button type="button" class="progress-chip active" data-range="3M" aria-pressed="true">3M</button>
+                    <button type="button" class="progress-chip" data-range="6M" aria-pressed="false">6M</button>
+                    <button type="button" class="progress-chip" data-range="1Y" aria-pressed="false">1Y</button>
+                    <button type="button" class="progress-chip" data-range="All" aria-pressed="false">All</button>
+                  </div>
+                </div>
+
+                <div class="progress-chip-group">
+                  <span class="progress-label">Metric</span>
+                  <div class="progress-chips" id="progressMetricChips" role="group" aria-label="Metric"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Line chart card -->
+            <div class="progress-chart-card">
+              <div class="progress-chart-header">
+                <h2 class="progress-section-heading" id="progressChartTitle">Progress</h2>
+                <span class="progress-chart-sub" id="progressChartSub"></span>
+              </div>
+              <div class="progress-chart-wrap" id="progressChartWrap"></div>
+              <div class="progress-tooltip" id="progressTooltip" hidden></div>
+              <p class="progress-chart-note" id="progressChartNote" hidden></p>
+            </div>
+
+            <!-- 4 PR cards -->
+            <div class="progress-pr-grid" id="progressPrGrid"></div>
+
+            <!-- Recent sessions -->
+            <div class="progress-recent-card">
+              <h2 class="progress-section-heading">Recent sessions</h2>
+              <div id="progressRecentList"></div>
+            </div>
+
+          </div>
         </section>
 
         <!-- == Exercises == -->
