@@ -276,8 +276,49 @@
 
         <!-- == History == -->
         <section id="page-history" class="page" data-page="history" hidden>
-          <h1>History</h1>
+          <div class="today-header">
+            <div>
+              <h1>History</h1>
+              <p class="today-date" id="historySummary"></p>
+            </div>
+            <a href="#log" class="today-cta-btn">Log workout</a>
+          </div>
+
+          <!-- Search & category filter bar -->
+          <div class="history-filters-card" id="historyFiltersCard" hidden>
+            <div class="history-search-row">
+              <div class="log-search-wrap history-search-wrap">
+                <svg class="log-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input type="search" id="historySearch" placeholder="Search exercises" aria-label="Search exercises" />
+              </div>
+              <button type="button" class="history-clear-link" id="historyClearFilters" hidden>Clear filters</button>
+            </div>
+
+            <div class="history-chips" id="historyCategoryChips" role="group" aria-label="Filter by category">
+              <button type="button" class="history-chip active" data-category="All" aria-pressed="true">All</button>
+              <button type="button" class="history-chip log-cat-chest" data-category="Chest" aria-pressed="false">Chest</button>
+              <button type="button" class="history-chip log-cat-back" data-category="Back" aria-pressed="false">Back</button>
+              <button type="button" class="history-chip log-cat-legs" data-category="Legs" aria-pressed="false">Legs</button>
+              <button type="button" class="history-chip log-cat-shoulders" data-category="Shoulders" aria-pressed="false">Shoulders</button>
+              <button type="button" class="history-chip log-cat-arms" data-category="Arms" aria-pressed="false">Arms</button>
+              <button type="button" class="history-chip log-cat-core" data-category="Core" aria-pressed="false">Core</button>
+              <button type="button" class="history-chip log-cat-cardio" data-category="Cardio" aria-pressed="false">Cardio</button>
+              <button type="button" class="history-chip log-cat-other" data-category="Other" aria-pressed="false">Other</button>
+            </div>
+          </div>
+
           <div id="entryList"></div>
+
+          <!-- Pagination footer -->
+          <div class="history-footer" id="historyFooter" hidden>
+            <p class="history-showing" id="historyShowingText"></p>
+            <button type="button" class="history-show-more" id="historyShowMore" hidden>Show more</button>
+          </div>
         </section>
 
         <!-- == Placeholder pages == -->

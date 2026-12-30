@@ -634,6 +634,9 @@ function handleAuthChange(user) {
     cancelEdit();
 
     // Clear workout data from all list containers
+    historySearchQuery    = '';
+    historyCategoryFilter = 'All';
+    historyVisibleDays    = 10;
     document.getElementById('entryList').innerHTML      = '';
     document.getElementById('entryListToday').innerHTML = '';
     document.getElementById('todayInLog').innerHTML     = '';
@@ -1161,7 +1164,7 @@ function showSavedNotice(msg) {
 
 // Re-render all workout lists from cachedEntries so editing highlights stay in sync
 function rerenderAllListsFromCache() {
-  renderList(cachedEntries, 'entryList', true);
+  renderHistoryPage(cachedEntries);
   var todayEntries = cachedEntries.filter(function (e) { return e.date === todayISO(); });
   renderTodayPage(todayEntries);
   renderTodayInLog(todayEntries);
@@ -1227,25 +1230,349 @@ document.getElementById('logSetsPlus').addEventListener('click', function () {
 // -- Rendering --
 
 // Fetches entries from Supabase and populates all three list containers:
-//   #entryList      — History page (all entries)
+//   #entryList      — History page (filters, month dividers, pagination)
 //   #entryListToday — Today page  (redesigned stats + grouped cards)
 //   #todayInLog     — Log page sidebar (today only, grouped compact cards)
 // Called after login and after every successful write.
 async function loadAndRender() {
   renderTodaySkeleton();
+  renderHistorySkeleton();
 
   var entries = await fetchEntries();
   if (entries === null) {
     renderTodayError();
+    renderHistoryError();
     return;
   }
   cachedEntries = entries;
 
-  renderList(entries, 'entryList', true);
+  renderHistoryPage(entries);
 
   var todayEntries = entries.filter(function (e) { return e.date === todayISO(); });
   renderTodayPage(todayEntries);
   renderTodayInLog(todayEntries);
+}
+
+// -- History page (#history) state, helpers & renderer --
+
+var historySearchQuery    = '';
+var historyCategoryFilter = 'All';
+var historyVisibleDays    = 10;
+var historySearchTimer    = null;
+
+function yesterdayISO() {
+  var d = new Date();
+  d.setDate(d.getDate() - 1);
+  var mm = String(d.getMonth() + 1).padStart(2, '0');
+  var dd = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + mm + '-' + dd;
+}
+
+function parseISODateLocal(iso) {
+  var parts = iso.split('-');
+  return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+}
+
+function formatHistoryDateLabel(iso) {
+  if (iso === todayISO())     { return 'Today'; }
+  if (iso === yesterdayISO()) { return 'Yesterday'; }
+  return parseISODateLocal(iso).toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  });
+}
+
+function formatHistoryMonth(iso) {
+  return parseISODateLocal(iso).toLocaleDateString('en-GB', {
+    month: 'long',
+    year: 'numeric'
+  });
+}
+
+function syncHistoryFilterUI() {
+  var searchEl = document.getElementById('historySearch');
+  if (searchEl && searchEl.value !== historySearchQuery) {
+    searchEl.value = historySearchQuery;
+  }
+
+  document.querySelectorAll('#historyCategoryChips .history-chip').forEach(function (chip) {
+    var active = chip.dataset.category === historyCategoryFilter;
+    chip.classList.toggle('active', active);
+    chip.setAttribute('aria-pressed', String(active));
+  });
+
+  var clearBtn = document.getElementById('historyClearFilters');
+  if (clearBtn) {
+    var hasFilter = (historySearchQuery.trim() !== '' || historyCategoryFilter !== 'All');
+    clearBtn.hidden = !hasFilter;
+  }
+}
+
+function clearHistoryFilters() {
+  historySearchQuery    = '';
+  historyCategoryFilter = 'All';
+  historyVisibleDays    = 10;
+  syncHistoryFilterUI();
+  renderHistoryPage(cachedEntries);
+}
+
+function renderHistorySkeleton() {
+  var container   = document.getElementById('entryList');
+  var filtersCard = document.getElementById('historyFiltersCard');
+  var footer      = document.getElementById('historyFooter');
+  if (filtersCard) { filtersCard.hidden = true; }
+  if (footer)      { footer.hidden = true; }
+  if (!container)  { return; }
+  container.innerHTML = '';
+
+  for (var i = 0; i < 3; i++) {
+    var card = document.createElement('div');
+    card.className = 'today-skeleton-card';
+    card.setAttribute('aria-hidden', 'true');
+
+    var l1 = document.createElement('div');
+    l1.className = 'today-skeleton-line short';
+    var l2 = document.createElement('div');
+    l2.className = 'today-skeleton-line med';
+    var l3 = document.createElement('div');
+    l3.className = 'today-skeleton-line full';
+
+    card.appendChild(l1);
+    card.appendChild(l2);
+    card.appendChild(l3);
+    container.appendChild(card);
+  }
+}
+
+function renderHistoryError() {
+  var container   = document.getElementById('entryList');
+  var filtersCard = document.getElementById('historyFiltersCard');
+  var footer      = document.getElementById('historyFooter');
+  if (filtersCard) { filtersCard.hidden = true; }
+  if (footer)      { footer.hidden = true; }
+  if (!container)  { return; }
+  container.innerHTML = '';
+
+  var banner = document.createElement('div');
+  banner.className = 'today-error-banner';
+  banner.setAttribute('role', 'alert');
+
+  var msg = document.createElement('span');
+  msg.textContent = 'Could not load your workouts. Please try again.';
+
+  var retryBtn = document.createElement('button');
+  retryBtn.type        = 'button';
+  retryBtn.className   = 'today-retry-btn';
+  retryBtn.textContent = 'Try again';
+  retryBtn.addEventListener('click', function () { loadAndRender(); });
+
+  banner.appendChild(msg);
+  banner.appendChild(retryBtn);
+  container.appendChild(banner);
+}
+
+function renderHistoryPage(allEntries) {
+  var container   = document.getElementById('entryList');
+  var summaryEl   = document.getElementById('historySummary');
+  var filtersCard = document.getElementById('historyFiltersCard');
+  var footer      = document.getElementById('historyFooter');
+  var showingEl   = document.getElementById('historyShowingText');
+  var showMoreBtn = document.getElementById('historyShowMore');
+  if (!container) { return; }
+  container.innerHTML = '';
+
+  allEntries = allEntries || [];
+
+  // Total counts across all workouts (before filters)
+  if (allEntries.length === 0) {
+    if (summaryEl)   { summaryEl.textContent = ''; }
+    if (filtersCard) { filtersCard.hidden = true; }
+    if (footer)      { footer.hidden = true; }
+
+    var empty = document.createElement('div');
+    empty.className = 'today-empty-state';
+    empty.innerHTML =
+      '<svg class="today-empty-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<circle cx="12" cy="12" r="9" />' +
+      '<polyline points="12 7 12 12 15 15" /></svg>';
+
+    var emptyTitle = document.createElement('p');
+    emptyTitle.className   = 'today-empty-title';
+    emptyTitle.textContent = 'No workouts logged yet';
+
+    var emptySub = document.createElement('p');
+    emptySub.className   = 'today-empty-sub';
+    emptySub.textContent = 'Log your first workout to start building your history';
+
+    var emptyBtn = document.createElement('a');
+    emptyBtn.href        = '#log';
+    emptyBtn.className   = 'today-cta-btn';
+    emptyBtn.textContent = 'Log workout';
+
+    empty.appendChild(emptyTitle);
+    empty.appendChild(emptySub);
+    empty.appendChild(emptyBtn);
+    container.appendChild(empty);
+    return;
+  }
+
+  var allDatesSet = {};
+  allEntries.forEach(function (e) { allDatesSet[e.date] = true; });
+  var totalDays = Object.keys(allDatesSet).length;
+  if (summaryEl) {
+    var wWord = allEntries.length === 1 ? 'workout' : 'workouts';
+    var dWord = totalDays === 1 ? 'day' : 'days';
+    summaryEl.textContent = allEntries.length + ' ' + wWord + ' across ' + totalDays + ' ' + dWord;
+  }
+
+  if (filtersCard) { filtersCard.hidden = false; }
+  syncHistoryFilterUI();
+
+  // Apply search + category filters together
+  var query = historySearchQuery.trim().toLowerCase();
+  var filtered = allEntries.filter(function (entry) {
+    if (historyCategoryFilter !== 'All' && entry.category !== historyCategoryFilter) {
+      return false;
+    }
+    if (query && entry.exercise.toLowerCase().indexOf(query) === -1) {
+      return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    if (footer) { footer.hidden = true; }
+    var noMatch = document.createElement('div');
+    noMatch.className = 'today-empty-state';
+
+    var nmTitle = document.createElement('p');
+    nmTitle.className   = 'today-empty-title';
+    nmTitle.textContent = 'No workouts match your filters.';
+
+    var clearBtn = document.createElement('button');
+    clearBtn.type        = 'button';
+    clearBtn.className   = 'today-cta-btn';
+    clearBtn.textContent = 'Clear filters';
+    clearBtn.addEventListener('click', clearHistoryFilters);
+
+    noMatch.appendChild(nmTitle);
+    noMatch.appendChild(clearBtn);
+    container.appendChild(noMatch);
+    return;
+  }
+
+  // Group filtered entries by date (preserving newest-first order)
+  var dateGroups = {};
+  var orderedDates = [];
+  filtered.forEach(function (entry) {
+    if (!dateGroups[entry.date]) {
+      dateGroups[entry.date] = [];
+      orderedDates.push(entry.date);
+    }
+    dateGroups[entry.date].push(entry);
+  });
+
+  var visibleDates = orderedDates.slice(0, historyVisibleDays);
+  var lastMonthKey = null;
+
+  visibleDates.forEach(function (date) {
+    // Insert month divider whenever the month changes
+    var monthKey = date.slice(0, 7);
+    if (monthKey !== lastMonthKey) {
+      lastMonthKey = monthKey;
+      var monthHeading = document.createElement('h2');
+      monthHeading.className   = 'history-month-heading';
+      monthHeading.textContent = formatHistoryMonth(date);
+      container.appendChild(monthHeading);
+    }
+
+    var section = document.createElement('div');
+    section.className = 'history-date-group';
+
+    var list = dateGroups[date];
+    var totalSets = list.reduce(function (sum, e) {
+      return sum + (e.sets ? e.sets.length : 0);
+    }, 0);
+
+    var heading = document.createElement('div');
+    heading.className = 'history-date-heading';
+
+    var dateLabel = document.createElement('span');
+    dateLabel.className   = 'history-date-label';
+    dateLabel.textContent = formatHistoryDateLabel(date);
+
+    var dateSummary = document.createElement('span');
+    dateSummary.className   = 'history-date-summary';
+    var exWord  = list.length === 1 ? 'exercise' : 'exercises';
+    var setWord = totalSets === 1 ? 'set' : 'sets';
+    dateSummary.textContent = list.length + ' ' + exWord + ' \u00B7 ' + totalSets + ' ' + setWord;
+
+    heading.appendChild(dateLabel);
+    heading.appendChild(dateSummary);
+    section.appendChild(heading);
+
+    var grid = document.createElement('div');
+    grid.className = 'history-cards-grid';
+    list.forEach(function (entry) {
+      grid.appendChild(buildTodayEntryCard(entry, true));
+    });
+    section.appendChild(grid);
+
+    container.appendChild(section);
+  });
+
+  // Update footer: "Showing X of Y days" + "Show more"
+  if (footer) {
+    footer.hidden = false;
+    var dayWord = orderedDates.length === 1 ? 'day' : 'days';
+    if (showingEl) {
+      showingEl.textContent = 'Showing ' + visibleDates.length + ' of ' + orderedDates.length + ' ' + dayWord;
+    }
+    if (showMoreBtn) {
+      showMoreBtn.hidden = visibleDates.length >= orderedDates.length;
+    }
+  }
+}
+
+// Wire History search input (150ms debounce)
+var historySearchInput = document.getElementById('historySearch');
+if (historySearchInput) {
+  historySearchInput.addEventListener('input', function () {
+    var val = this.value;
+    if (historySearchTimer) { clearTimeout(historySearchTimer); }
+    historySearchTimer = setTimeout(function () {
+      historySearchQuery = val;
+      historyVisibleDays = 10;
+      renderHistoryPage(cachedEntries);
+    }, 150);
+  });
+}
+
+// Wire History category filter chips
+document.querySelectorAll('#historyCategoryChips .history-chip').forEach(function (chip) {
+  chip.addEventListener('click', function () {
+    historyCategoryFilter = this.dataset.category;
+    historyVisibleDays    = 10;
+    renderHistoryPage(cachedEntries);
+  });
+});
+
+// Wire Clear filters link
+var historyClearBtn = document.getElementById('historyClearFilters');
+if (historyClearBtn) {
+  historyClearBtn.addEventListener('click', clearHistoryFilters);
+}
+
+// Wire Show more button (+10 days each click)
+var historyShowMoreBtn = document.getElementById('historyShowMore');
+if (historyShowMoreBtn) {
+  historyShowMoreBtn.addEventListener('click', function () {
+    historyVisibleDays += 10;
+    renderHistoryPage(cachedEntries);
+  });
 }
 
 // -- Today page (#today) helpers & renderer --
@@ -1471,7 +1798,7 @@ function renderTodayPage(entries) {
   });
 }
 
-function buildTodayEntryCard(entry) {
+function buildTodayEntryCard(entry, showCategoryPill) {
   var isEditingThis = (editingId === entry.id);
   var card = document.createElement('div');
   card.className = 'today-entry-card' + (isEditingThis ? ' is-editing-entry' : '');
@@ -1489,6 +1816,13 @@ function buildTodayEntryCard(entry) {
   title.className   = 'today-entry-title';
   title.textContent = entry.exercise;
   titleRow.appendChild(title);
+
+  if (showCategoryPill) {
+    var catPill = document.createElement('span');
+    catPill.className   = 'log-cat-pill log-cat-' + entry.category.toLowerCase();
+    catPill.textContent = entry.category;
+    titleRow.appendChild(catPill);
+  }
 
   var typePill = document.createElement('span');
   typePill.className   = 'today-type-pill';
