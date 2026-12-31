@@ -701,8 +701,149 @@
         </section>
 
         <section id="page-help" class="page" data-page="help" hidden>
-          <h1>Help</h1>
-          <p class="coming-soon">Coming soon</p>
+          <div class="help-layout">
+            <header class="help-header">
+              <h1>Help</h1>
+              <p class="help-muted">Answers to common questions</p>
+            </header>
+
+            <div class="help-search-field">
+              <label for="helpSearch">Search help</label>
+              <input id="helpSearch" type="search" autocomplete="off" placeholder="Search help"
+                aria-controls="helpQuestions" />
+            </div>
+
+            <div class="help-no-results" id="helpNoResults" hidden>
+              <p>No answers match your search.</p>
+              <button type="button" class="settings-secondary-btn" id="helpClearSearch">Clear search</button>
+            </div>
+
+            <div id="helpQuestions">
+              <section class="help-section" aria-labelledby="helpGettingStarted">
+                <h2 id="helpGettingStarted">Getting started</h2>
+                <details class="log-card help-question">
+                  <summary>How do I log a workout?</summary>
+                  <div class="help-answer">
+                    <p>Open Log workout, choose a category, pick or type the exercise, choose the type and unit, set the number of sets, fill in each set, and press Save.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
+                  <summary>What are the four exercise types?</summary>
+                  <div class="help-answer">
+                    <p>Strength is reps and weight, Bodyweight is reps only, Timed is minutes and seconds like a plank, and Cardio is time with optional distance.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
+                  <summary>Can I log an exercise that isn't in the list?</summary>
+                  <div class="help-answer">
+                    <p>Yes. Type any name and choose "Add as a new exercise". It comes back in your suggestions next time, with the spelling you typed.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
+                  <summary>Why does a category have to be chosen?</summary>
+                  <div class="help-answer">
+                    <p>It keeps your history and progress accurate. The same exercise can be logged under different categories on different days.</p>
+                  </div>
+                </details>
+              </section>
+
+              <section class="help-section" aria-labelledby="helpLogging">
+                <h2 id="helpLogging">Logging</h2>
+                <details class="log-card help-question">
+                  <summary>How do I change kg and lbs?</summary>
+                  <div class="help-answer">
+                    <p>Use the toggle on the form. Each entry keeps its own unit, and Progress can convert between them. The default is in Settings.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
+                  <summary>How do I edit or delete a workout?</summary>
+                  <div class="help-answer">
+                    <p>Use the pencil and bin icons in Today or History. Editing opens the amber edit mode. Delete asks you to tap twice to confirm.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
+                  <summary>What does "Last time" and "Copy these sets" do?</summary>
+                  <div class="help-answer">
+                    <p>It shows your most recent entry for that exercise and copies its sets into the form as a starting point. Nothing is saved until you press Save.</p>
+                  </div>
+                </details>
+              </section>
+
+              <section class="help-section" aria-labelledby="helpProgress">
+                <h2 id="helpProgress">Progress</h2>
+                <details class="log-card help-question">
+                  <summary>How does Progress work?</summary>
+                  <div class="help-answer">
+                    <p>Pick an exercise, a time range and a metric. The chart shows one point per day you trained it.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
+                  <summary>What is Est. 1RM?</summary>
+                  <div class="help-answer">
+                    <p>An estimated one-rep max: the heaviest weight you could lift once, calculated from a set of up to 12 reps with the Epley formula weight x (1 + reps / 30). It's an estimate, not a recommendation to attempt that weight.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
+                  <summary>How is my streak counted?</summary>
+                  <div class="help-answer">
+                    <p>The number of days in a row with at least one logged workout. It counts back from today, or from yesterday if you haven't logged yet today.</p>
+                  </div>
+                </details>
+              </section>
+
+              <section class="help-section" aria-labelledby="helpAccountData">
+                <h2 id="helpAccountData">Account and data</h2>
+                <details class="log-card help-question">
+                  <summary>I didn't get the confirmation email.</summary>
+                  <div class="help-answer">
+                    <p>Check your spam folder, wait a minute or two, and check you typed the address correctly. Then try signing up again.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
+                  <summary>I forgot my password.</summary>
+                  <div class="help-answer">
+                    <p>Choose "Forgot password?" on the login popup and follow the link we email you.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
+                  <summary>Can I download my data?</summary>
+                  <div class="help-answer">
+                    <p>Yes. Settings has CSV and JSON export.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
+                  <summary>Who can see my workouts?</summary>
+                  <div class="help-answer">
+                    <p>Your workouts are linked to your account and protected so that only you can read them.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
+                  <summary>Can I delete my account?</summary>
+                  <div class="help-answer">
+                    <p>Account deletion is coming soon.</p>
+                  </div>
+                </details>
+              </section>
+
+              <section class="help-section" aria-labelledby="helpExerciseLibrary">
+                <h2 id="helpExerciseLibrary">Exercise library</h2>
+                <details class="log-card help-question">
+                  <summary>Are the exercise illustrations and instructions reliable?</summary>
+                  <div class="help-answer">
+                    <p>The illustrations are AI-generated and may contain small inaccuracies. The instructions are general information. Check your form against a qualified source, and stop if something hurts.</p>
+                  </div>
+                </details>
+              </section>
+            </div>
+
+            <section class="log-card help-contact-card" aria-labelledby="helpContactTitle">
+              <h2 id="helpContactTitle">Contact</h2>
+              <p class="help-muted" id="helpContactMessage">Contact options are coming soon.</p>
+              <a class="help-contact-link" id="helpContactLink" hidden></a>
+            </section>
+
+            <p class="help-footer">General information only, not medical advice. A full privacy policy is coming soon.</p>
+          </div>
         </section>
 
       </main><!-- /mainContent -->

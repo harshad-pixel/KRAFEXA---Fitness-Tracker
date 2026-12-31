@@ -4,6 +4,7 @@
 
 const SUPABASE_URL = 'https://ntxqwojhsaxubquhdfzi.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_hc960vuEjjelT7Dpef4YIw_UeCeP1QM';
+const SUPPORT_EMAIL = 'krafexa.fitnesstracker@gmail.com';
 
 // supabase-js v2 UMD build exposes the factory on window.supabase.
 // We name our client supabaseClient to avoid colliding with that global.
@@ -56,6 +57,7 @@ var lastTimeCopyNoticeTimer = null;
 var entriesLoaded = false;
 var entriesLoadFailed = false;
 var settingsUnitSavedTimer = null;
+var helpSearchDebounceTimer = null;
 
 // True when the page was opened from an email confirmation redirect link (not recovery)
 var initialHash = location.hash.replace('#', '');
@@ -2972,6 +2974,63 @@ if (historySearchInput) {
     }, 150);
   });
 }
+
+// Filter Help answers without changing native details disclosure behavior.
+function filterHelpQuestions() {
+  var query = document.getElementById('helpSearch').value.trim().toLowerCase();
+  var visibleCount = 0;
+
+  document.querySelectorAll('#helpQuestions .help-section').forEach(function (section) {
+    var sectionHasMatch = false;
+    section.querySelectorAll('.help-question').forEach(function (question) {
+      var summary = question.querySelector('summary');
+      var answer = question.querySelector('.help-answer');
+      var searchableText = (summary.textContent + ' ' + answer.textContent).toLowerCase();
+      var matches = !query || searchableText.indexOf(query) !== -1;
+      question.hidden = !matches;
+      if (matches) {
+        sectionHasMatch = true;
+        visibleCount++;
+      }
+    });
+    section.hidden = !sectionHasMatch;
+  });
+
+  document.getElementById('helpNoResults').hidden = visibleCount > 0;
+}
+
+var helpSearchInput = document.getElementById('helpSearch');
+helpSearchInput.addEventListener('input', function () {
+  if (helpSearchDebounceTimer) { clearTimeout(helpSearchDebounceTimer); }
+  helpSearchDebounceTimer = setTimeout(filterHelpQuestions, 150);
+});
+
+document.getElementById('helpClearSearch').addEventListener('click', function () {
+  if (helpSearchDebounceTimer) { clearTimeout(helpSearchDebounceTimer); }
+  helpSearchInput.value = '';
+  filterHelpQuestions();
+  helpSearchInput.focus();
+});
+
+function configureHelpContact() {
+  var message = document.getElementById('helpContactMessage');
+  var link = document.getElementById('helpContactLink');
+  var email = SUPPORT_EMAIL.trim();
+
+  if (email) {
+    link.href = 'mailto:' + email;
+    link.textContent = 'Contact us';
+    link.hidden = false;
+    message.hidden = true;
+  } else {
+    link.textContent = '';
+    link.hidden = true;
+    message.textContent = 'Contact options are coming soon.';
+    message.hidden = false;
+  }
+}
+
+configureHelpContact();
 
 // Wire History category filter chips
 document.querySelectorAll('#historyCategoryChips .history-chip').forEach(function (chip) {
