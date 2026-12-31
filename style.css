@@ -9,11 +9,30 @@
   padding: 0;
 }
 
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
 body {
   font-family: system-ui, sans-serif;
   background: #f0f4f8;
   color: #1a202c;
-  min-height: 100vh;
+}
+
+#appScreen {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 0;
+}
+
+@supports (height: 100dvh) {
+  #appScreen {
+    height: 100dvh;
+  }
 }
 
 a {
@@ -32,6 +51,7 @@ a {
   left: 0;
   right: 0;
   height: 3.5rem;
+  flex: 0 0 3.5rem;
   background: #ffffff;
   border-bottom: 1px solid #e2e8f0;
   display: flex;
@@ -133,22 +153,21 @@ a {
   margin: 0.5rem 0;
 }
 
-/* -- Page body: sidebar + main sit below the top bar -- */
+/* -- Page body: sidebar + main fill the space below the top bar -- */
 #pageBody {
   display: flex;
-  /* Push content below the fixed top bar */
-  padding-top: 3.5rem;
-  min-height: 100vh;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* -- Sidebar -- */
 #sidebar {
-  position: fixed;
-  top: 3.5rem;
-  /* flush under the top bar */
-  left: 0;
-  bottom: 0;
+  position: relative;
   width: 13rem;
+  flex: 0 0 13rem;
+  min-height: 0;
   background: #ffffff;
   border-right: 1px solid #e2e8f0;
   display: flex;
@@ -182,12 +201,12 @@ a {
 
 /* -- Main content -- */
 #mainContent {
-  margin-left: 13rem;
-  /* matches sidebar width */
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 2rem 2.5rem;
-  min-height: calc(100vh - 3.5rem);
 }
 
 /* =============================================================
@@ -1230,17 +1249,20 @@ select:focus {
 @media (max-width: 899px) {
   html,
   body {
-    overflow-x: hidden;
+    overflow: hidden;
   }
 
   /* -- Top bar -- */
   #topBar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 3.5rem;
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    z-index: 130;
+    height: calc(3.5rem + env(safe-area-inset-top));
+    flex-basis: calc(3.5rem + env(safe-area-inset-top));
     padding: 0 0.75rem;
+    padding-top: env(safe-area-inset-top);
     gap: 0.5rem;
   }
 
@@ -1283,7 +1305,7 @@ select:focus {
     display: flex;
     flex-direction: column;
     position: fixed;
-    top: 3.5rem;
+    top: calc(3.5rem + env(safe-area-inset-top));
     left: 0;
     right: 0;
     background: #ffffff;
@@ -1318,13 +1340,13 @@ select:focus {
     min-height: 44px;
   }
 
-  /* -- Hide left sidebar, show fixed bottom nav -- */
+  /* -- Hide left sidebar and show bottom nav -- */
   #sidebar {
     display: none;
   }
 
   #pageBody {
-    padding-top: 3.5rem;
+    padding-top: 0;
   }
 
   #mainContent {
@@ -1332,20 +1354,17 @@ select:focus {
     width: 100%;
     max-width: 100%;
     overflow-x: hidden;
-    padding: 1rem 1rem calc(5rem + env(safe-area-inset-bottom));
-    min-height: calc(100vh - 3.5rem);
+    padding: 1rem 1rem;
   }
 
   .bottom-nav {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    position: relative;
+    flex: 0 0 auto;
     background: #ffffff;
     border-top: 1px solid #e2e8f0;
-    padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom));
+    padding: 0.25rem 0.25rem max(0.25rem, env(safe-area-inset-bottom));
     z-index: 110;
   }
 
@@ -2100,6 +2119,10 @@ select:focus {
     gap: 1.25rem;
   }
 
+  .log-exercise-suggestions {
+    scroll-margin-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+
   .log-chip,
   .log-seg-btn,
   .log-stepper-btn,
@@ -2119,10 +2142,10 @@ select:focus {
     min-height: 44px;
   }
 
-  /* Sticky buttons bar at bottom of form card, above mobile bottom nav */
+  /* Keep form actions visible at the bottom of the main scroll area. */
   .log-actions-bar {
     position: sticky;
-    bottom: calc(4.25rem + env(safe-area-inset-bottom));
+    bottom: 0;
     background: #ffffff;
     padding-top: 0.65rem;
     padding-bottom: 0.25rem;
@@ -2362,9 +2385,17 @@ select:focus {
 @media (min-width: 900px) {
   .log-today-card {
     position: sticky;
-    top: 1.5rem;
+    top: 1rem;
     max-height: calc(100vh - 6rem);
     overflow-y: auto;
+  }
+}
+
+@supports (height: 100dvh) {
+  @media (min-width: 900px) {
+    .log-today-card {
+      max-height: calc(100dvh - 6rem);
+    }
   }
 }
 

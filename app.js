@@ -138,6 +138,8 @@ function navigateTo(page) {
     link.classList.toggle('active', link.dataset.page === page);
   });
 
+  document.getElementById('mainContent').scrollTop = 0;
+
   // Keep the URL hash in sync (no extra history entry)
   if (location.hash !== '#' + page) {
     history.replaceState(null, '', '#' + page);
@@ -307,13 +309,13 @@ function openAuthModal(destinationPage) {
   document.getElementById('authPassword').value = '';
   hideAuthMsg();
 
-  // Show the popup, lock page scroll, focus the email field
+  // Show the popup, lock main content scrolling, focus the email field
   document.getElementById('authModal').removeAttribute('hidden');
-  document.body.style.overflow = 'hidden';
+  document.getElementById('mainContent').style.overflowY = 'hidden';
   document.getElementById('authEmail').focus();
 }
 
-// Close the popup and restore scroll.
+// Close the popup and restore main content scrolling.
 // If the user cancelled (no login), navigate back to the last public page.
 function closeAuthModal(cancelled) {
   // Do not allow closing the popup while setting a new password via recovery link
@@ -322,7 +324,7 @@ function closeAuthModal(cancelled) {
   }
 
   document.getElementById('authModal').setAttribute('hidden', '');
-  document.body.style.overflow = '';
+  document.getElementById('mainContent').style.overflowY = '';
 
   if (cancelled) {
     // Send them back to wherever they were before trying a protected page
@@ -672,7 +674,7 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
     document.getElementById('authNewPassword').value     = '';
     document.getElementById('authConfirmPassword').value = '';
     document.getElementById('authModal').removeAttribute('hidden');
-    document.body.style.overflow = 'hidden';
+    document.getElementById('mainContent').style.overflowY = 'hidden';
     document.getElementById('authNewPassword').focus();
     return;
   }
@@ -1164,45 +1166,19 @@ function tidyExerciseName(name) {
 }
 
 function normalizeExerciseSuggestion(name) {
-  return tidyExerciseName(name).toLowerCase().replace(/[^\w\s]|_/g, '').replace(/\s+/g, ' ').trim();
-}
-
-function exerciseEditDistance(left, right) {
-  var previous = [];
-  for (var i = 0; i <= right.length; i++) { previous[i] = i; }
-
-  for (var row = 1; row <= left.length; row++) {
-    var current = [row];
-    for (var col = 1; col <= right.length; col++) {
-      var cost = left.charAt(row - 1) === right.charAt(col - 1) ? 0 : 1;
-      current[col] = Math.min(
-        current[col - 1] + 1,
-        previous[col] + 1,
-        previous[col - 1] + cost
-      );
-    }
-    previous = current;
-  }
-  return previous[right.length];
+  return tidyExerciseName(name).toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function rankExerciseSuggestion(query, item) {
   var name = normalizeExerciseSuggestion(item.name);
   var terms = [name].concat((item.aliases || []).map(normalizeExerciseSuggestion));
-  if (terms.some(function (term) { return term === query; })) { return { tier: 0, distance: 0 }; }
-  if (terms.some(function (term) { return term.indexOf(query) === 0; })) { return { tier: 1, distance: 0 }; }
+  if (terms.some(function (term) { return term === query; })) { return { tier: 0 }; }
+  if (name.indexOf(query) === 0) { return { tier: 1 }; }
   if (terms.some(function (term) {
     return term.split(' ').some(function (word) { return word.indexOf(query) === 0; });
-  })) { return { tier: 2, distance: 0 }; }
-  if (terms.some(function (term) { return term.indexOf(query) !== -1; })) { return { tier: 3, distance: 0 }; }
-
-  if (query.length < 4) { return null; }
-  var fuzzyTerms = [name].concat(name.split(' '), item.aliases || []).map(normalizeExerciseSuggestion);
-  var distance = Infinity;
-  fuzzyTerms.forEach(function (term) {
-    distance = Math.min(distance, exerciseEditDistance(query, term));
-  });
-  return distance <= 2 ? { tier: 4, distance: distance } : null;
+  })) { return { tier: 2 }; }
+  if (terms.some(function (term) { return term.indexOf(query) !== -1; })) { return { tier: 3 }; }
+  return null;
 }
 
 function getRecentExerciseSuggestions() {
@@ -1217,15 +1193,9 @@ function getRecentExerciseSuggestions() {
       return normalizeExerciseSuggestion(item.name) === key;
     });
     if (catalogItem) {
-      recent.push({ kind: 'catalog', name: catalogItem.name, category: catalogItem.category, type: catalogItem.kind });
+      recent.push({ kind: 'catalog', name: catalogItem.name });
     } else {
-      var latestType = entry.sets && entry.sets[0] && entry.sets[0].kind;
-      recent.push({
-        kind: 'yours',
-        name: entry.exercise,
-        category: entry.category,
-        type: latestType || detectDefaultType(entry.category, entry.exercise)
-      });
+      recent.push({ kind: 'yours', name: entry.exercise });
     }
   });
   return recent.slice(0, 5);
@@ -1234,11 +1204,7 @@ function getRecentExerciseSuggestions() {
 function getExerciseSuggestions(rawQuery) {
   var query = normalizeExerciseSuggestion(rawQuery);
   if (!query) {
-    var recent = getRecentExerciseSuggestions();
-    if (recent.length) { return recent; }
-    return EXERCISE_CATALOG.slice(0, 8).map(function (item) {
-      return { kind: 'catalog', name: item.name, category: item.category, type: item.kind };
-    });
+    return getRecentExerciseSuggestions();
   }
 
   var matches = [];
@@ -1248,8 +1214,6 @@ function getExerciseSuggestions(rawQuery) {
       matches.push({
         kind: 'catalog',
         name: item.name,
-        category: item.category,
-        type: item.kind,
         rank: rank,
         order: index
       });
@@ -1268,12 +1232,9 @@ function getExerciseSuggestions(rawQuery) {
     var ownItem = { name: entry.exercise };
     var rank = rankExerciseSuggestion(query, ownItem);
     if (rank) {
-      var latestType = entry.sets && entry.sets[0] && entry.sets[0].kind;
       matches.push({
         kind: 'yours',
         name: entry.exercise,
-        category: entry.category,
-        type: latestType || detectDefaultType(entry.category, entry.exercise),
         rank: rank,
         order: EXERCISE_CATALOG.length + matches.length
       });
@@ -1282,7 +1243,6 @@ function getExerciseSuggestions(rawQuery) {
 
   matches.sort(function (left, right) {
     if (left.rank.tier !== right.rank.tier) { return left.rank.tier - right.rank.tier; }
-    if (left.rank.distance !== right.rank.distance) { return left.rank.distance - right.rank.distance; }
     if ((left.kind === 'yours') !== (right.kind === 'yours')) { return left.kind === 'yours' ? -1 : 1; }
     return left.order - right.order;
   });
@@ -1325,6 +1285,11 @@ function renderExerciseSuggestions() {
   var listbox = document.getElementById('exerciseSuggestions');
   var rawQuery = input.value;
   var query = normalizeExerciseSuggestion(rawQuery);
+  if (editingId !== null) {
+    closeExerciseSuggestions();
+    return;
+  }
+
   var candidates = getExerciseSuggestions(rawQuery);
   var tidyQuery = tidyExerciseName(rawQuery);
 
@@ -1336,21 +1301,15 @@ function renderExerciseSuggestions() {
     exerciseSuggestionItems.push({ kind: 'new', name: tidyQuery });
   }
 
-  var catalogRanks = EXERCISE_CATALOG.map(function (item) {
-    return { item: item, rank: rankExerciseSuggestion(query, item) };
-  });
-  var hasStrongCatalogMatch = catalogRanks.some(function (match) {
-    return match.rank && match.rank.tier < 4;
-  });
-  var closeMatch = hasStrongCatalogMatch ? null : catalogRanks.filter(function (match) {
-    return match.rank && match.rank.tier === 4;
-  }).sort(function (left, right) {
-    return left.rank.distance - right.rank.distance;
-  })[0];
-  hint.hidden = !closeMatch;
-  hint.textContent = closeMatch ? 'Did you mean "' + closeMatch.item.name + '"?' : '';
+  hint.hidden = true;
+  hint.textContent = '';
 
   listbox.textContent = '';
+  if (!exerciseSuggestionItems.length) {
+    closeExerciseSuggestions();
+    return;
+  }
+
   exerciseSuggestionItems.forEach(function (item, index) {
     var option = document.createElement('div');
     option.id = 'exercise-option-' + index;
@@ -1379,7 +1338,7 @@ function renderExerciseSuggestions() {
   input.removeAttribute('aria-activedescendant');
   if (window.innerWidth < 900) {
     window.requestAnimationFrame(function () {
-      if (!panel.hidden) { listbox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+      if (!panel.hidden) { panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
     });
   }
 }
@@ -1390,16 +1349,6 @@ function chooseExerciseSuggestion(index) {
 
   var input = document.getElementById('exerciseName');
   input.value = item.name;
-  if (item.kind !== 'new') {
-    if (!categoryManuallyChosen && item.category) {
-      document.getElementById('category').value = item.category;
-      syncCategoryChips();
-      clearCategoryInvalid();
-    }
-    if (!typeManuallyChosen && item.type && item.type !== currentSetType) {
-      setExerciseType(item.type, false);
-    }
-  }
   closeExerciseSuggestions();
 }
 
@@ -1461,13 +1410,20 @@ document.getElementById('category').addEventListener('change', function () {
 });
 
 var exerciseNameInput = document.getElementById('exerciseName');
-exerciseNameInput.addEventListener('focus', renderExerciseSuggestions);
+exerciseNameInput.addEventListener('focus', function () {
+  if (editingId === null) { renderExerciseSuggestions(); }
+});
 exerciseNameInput.addEventListener('input', function () {
+  if (editingId !== null) {
+    closeExerciseSuggestions();
+    return;
+  }
   applySmartDefaultType();
   exerciseSuggestionActiveIndex = -1;
   renderExerciseSuggestions();
 });
 exerciseNameInput.addEventListener('keydown', function (event) {
+  if (editingId !== null) { return; }
   if (event.key === 'ArrowDown') {
     event.preventDefault();
     if (document.getElementById('exerciseSuggestionPanel').hidden) {

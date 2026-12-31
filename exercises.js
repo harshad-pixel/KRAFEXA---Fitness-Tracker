@@ -229,10 +229,10 @@ function exOpenModal(ex) {
   body.appendChild(leftCol);
   body.appendChild(rightCol);
 
-  // Show the modal and lock page scroll
+  // Show the modal and lock main content scrolling
   var modal = document.getElementById('ex-modal');
   modal.removeAttribute('hidden');
-  document.body.style.overflow = 'hidden';
+  document.getElementById('mainContent').style.overflowY = 'hidden';
 
   // Move focus to the close button for accessibility
   document.getElementById('ex-modal-close').focus();
@@ -263,11 +263,11 @@ function exModalSection(parent, title, content, mode) {
   }
 }
 
-// Close the modal and restore page scroll.
+// Close the modal and restore main content scrolling.
 function exCloseModal() {
   var modal = document.getElementById('ex-modal');
   modal.setAttribute('hidden', '');
-  document.body.style.overflow = '';
+  document.getElementById('mainContent').style.overflowY = '';
 }
 
 // X button
@@ -480,10 +480,10 @@ function plOpenModal(plan) {
   body.appendChild(leftCol);
   body.appendChild(rightCol);
 
-  // Show the modal and lock page scroll
+  // Show the modal and lock main content scrolling
   var modal = document.getElementById('ex-modal');
   modal.removeAttribute('hidden');
-  document.body.style.overflow = 'hidden';
+  document.getElementById('mainContent').style.overflowY = 'hidden';
 
   document.getElementById('ex-modal-close').focus();
 }
@@ -642,7 +642,7 @@ function mgOpenModal(muscle) {
 
   var modal = document.getElementById('ex-modal');
   modal.removeAttribute('hidden');
-  document.body.style.overflow = 'hidden';
+  document.getElementById('mainContent').style.overflowY = 'hidden';
 
   document.getElementById('ex-modal-close').focus();
 }
@@ -841,7 +841,7 @@ function wuOpenModal(routine) {
 
   var modal = document.getElementById('ex-modal');
   modal.removeAttribute('hidden');
-  document.body.style.overflow = 'hidden';
+  document.getElementById('mainContent').style.overflowY = 'hidden';
 
   document.getElementById('ex-modal-close').focus();
 }
