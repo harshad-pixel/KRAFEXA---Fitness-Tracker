@@ -24,7 +24,7 @@ var PAGE_IDS = PUBLIC_PAGES.concat(PROTECTED_PAGES);
 
 // The last public page the user was on — used when closing the auth popup
 // without logging in, so we can send them back somewhere sensible.
-var lastPublicPage = 'exercises';
+var lastPublicPage = 'home';
 
 // Currently signed-in Supabase user object, or null if logged out.
 var currentUser = null;
@@ -106,8 +106,10 @@ function navigateTo(page) {
     return;
   }
 
-  // Fall back to a safe default for unknown or empty hashes
-  if (PAGE_IDS.indexOf(page) === -1) {
+  // An empty route opens Home; unknown routes keep the existing safe fallback.
+  if (!page) {
+    page = 'home';
+  } else if (PAGE_IDS.indexOf(page) === -1) {
     page = 'exercises';
   }
 
@@ -145,6 +147,7 @@ function navigateTo(page) {
   });
 
   if (page === 'settings') { renderSettings(currentUser); }
+  if (page === 'home') { renderHome(); }
 
   document.getElementById('mainContent').scrollTop = 0;
 
@@ -280,6 +283,10 @@ document.querySelectorAll('#settingsUnitToggle .log-seg-btn').forEach(function (
 });
 
 document.getElementById('settingsLoginBtn').addEventListener('click', function () {
+  openAuthModal(null);
+});
+
+document.getElementById('homeLoginBtn').addEventListener('click', function () {
   openAuthModal(null);
 });
 
@@ -874,12 +881,13 @@ function handleAuthChange(user) {
     closeAuthModal(false); // close without redirecting to lastPublicPage
 
     // Navigate to the page they were trying to reach, or the default
-    var dest = authDestinationPage || (location.hash.replace('#', '') || 'log');
+    var dest = authDestinationPage || (location.hash.replace('#', '') || 'home');
     authDestinationPage = null; // clear so it isn't reused
     navigateTo(dest);
 
     // Load their workout data
     loadAndRender();
+    renderHome();
   } else {
     // User logged out or has no session
     // Clear in-memory cache, form state, and displayed email
@@ -887,6 +895,7 @@ function handleAuthChange(user) {
     entriesLoaded = false;
     entriesLoadFailed = false;
     renderSettings(null);
+    renderHome();
     document.getElementById('userEmail').textContent = '';
     cancelEdit();
 
@@ -997,8 +1006,8 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
   } else if (hash.indexOf('access_token=') === 0) {
     // Leave hash intact until supabase-js finishes restoring the session
   } else if (!hash) {
-    // No hash: always open Exercises
-    navigateTo('exercises');
+    // No hash: open Home for both signed-in and signed-out visits.
+    navigateTo('home');
   } else {
     // Hash present — navigateTo handles the protected-page check
     navigateTo(hash);
@@ -1901,6 +1910,7 @@ async function loadAndRender() {
   entriesLoaded = false;
   entriesLoadFailed = false;
   renderSettings(currentUser);
+  renderHome();
   renderTodaySkeleton();
   renderHistorySkeleton();
   renderProgressSkeleton();
@@ -1910,6 +1920,7 @@ async function loadAndRender() {
     entriesLoaded = false;
     entriesLoadFailed = true;
     renderSettings(currentUser);
+    renderHome();
     renderTodayError();
     renderHistoryError();
     renderProgressError();
@@ -1919,6 +1930,7 @@ async function loadAndRender() {
   entriesLoaded = true;
   entriesLoadFailed = false;
   renderSettings(currentUser);
+  renderHome();
   renderLastTimeCard();
 
   renderHistoryPage(entries);
@@ -3006,6 +3018,262 @@ function getEntryTypeLabel(entry) {
   if (kind === 'cardio')     { return 'Cardio'; }
   return 'Strength';
 }
+
+var homeLastEntry = null;
+
+function parseHomeDate(dateString) {
+  var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateString || ''));
+  if (!match) { return null; }
+
+  var year = Number(match[1]);
+  var month = Number(match[2]);
+  var day = Number(match[3]);
+  var localDate = new Date(year, month - 1, day);
+  if (localDate.getFullYear() !== year ||
+      localDate.getMonth() !== month - 1 ||
+      localDate.getDate() !== day) {
+    return null;
+  }
+
+  return {
+    year: year,
+    month: month,
+    day: day,
+    ordinal: Math.floor(Date.UTC(year, month - 1, day) / 86400000)
+  };
+}
+
+function formatHomeOrdinal(ordinal, options) {
+  var date = new Date(ordinal * 86400000);
+  return date.toLocaleDateString('en-GB', Object.assign({}, options, { timeZone: 'UTC' }));
+}
+
+function formatHomeEntryDate(dateString, todayOrdinal) {
+  var parsed = parseHomeDate(dateString);
+  if (!parsed) { return ''; }
+  var age = todayOrdinal - parsed.ordinal;
+  if (age === 0) { return 'Today'; }
+  if (age === 1) { return 'Yesterday'; }
+  return formatHomeOrdinal(parsed.ordinal, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short'
+  });
+}
+
+function getHomeStreaks(dayOrdinals, todayOrdinal) {
+  var sortedDays = Array.from(dayOrdinals).sort(function (a, b) { return a - b; });
+  var days = new Set(sortedDays);
+  var startDay = days.has(todayOrdinal) ? todayOrdinal : todayOrdinal - 1;
+  var current = 0;
+  while (days.has(startDay - current)) { current++; }
+
+  var best = 0;
+  var run = 0;
+  var prior = null;
+  sortedDays.forEach(function (ordinal) {
+    run = (prior !== null && ordinal === prior + 1) ? run + 1 : 1;
+    best = Math.max(best, run);
+    prior = ordinal;
+  });
+
+  return { current: current, best: best };
+}
+
+function renderHome() {
+  var loggedOutView = document.getElementById('homeLoggedOut');
+  var loggedInView = document.getElementById('homeLoggedIn');
+  loggedOutView.hidden = Boolean(currentUser);
+  loggedInView.hidden = !currentUser;
+  if (!currentUser) {
+    homeLastEntry = null;
+    return;
+  }
+
+  var now = new Date();
+  var hour = now.getHours();
+  var greeting = hour < 12 ? 'Good morning' : (hour < 18 ? 'Good afternoon' : 'Good evening');
+  document.getElementById('homeGreeting').textContent = greeting;
+  document.getElementById('homeFullDate').textContent = now.toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
+
+  var loading = document.getElementById('homeLoading');
+  var errorState = document.getElementById('homeErrorState');
+  var dashboard = document.getElementById('homeDashboard');
+  errorState.textContent = '';
+  errorState.hidden = true;
+
+  if (entriesLoadFailed) {
+    loading.hidden = true;
+    dashboard.hidden = true;
+    var banner = document.createElement('div');
+    banner.className = 'today-error-banner';
+    banner.setAttribute('role', 'alert');
+    var message = document.createElement('span');
+    message.textContent = 'Could not load your workouts. Please try again.';
+    var retryButton = document.createElement('button');
+    retryButton.type = 'button';
+    retryButton.className = 'today-retry-btn';
+    retryButton.textContent = 'Try again';
+    retryButton.addEventListener('click', function () { loadAndRender(); });
+    banner.appendChild(message);
+    banner.appendChild(retryButton);
+    errorState.appendChild(banner);
+    errorState.hidden = false;
+    return;
+  }
+
+  if (!entriesLoaded) {
+    loading.hidden = false;
+    dashboard.hidden = true;
+    return;
+  }
+
+  loading.hidden = true;
+  dashboard.hidden = false;
+
+  var nowParsed = parseHomeDate(todayISO());
+  if (!nowParsed) { return; }
+  var todayOrdinal = nowParsed.ordinal;
+  var todayEntries = cachedEntries.filter(function (entry) {
+    var parsed = parseHomeDate(entry.date);
+    return parsed && parsed.ordinal === todayOrdinal;
+  });
+  var exerciseNames = new Set();
+  todayEntries.forEach(function (entry) {
+    exerciseNames.add(String(entry.exercise || '').trim().replace(/\s+/g, ' ').toLowerCase());
+  });
+  var todaySetCount = todayEntries.reduce(function (sum, entry) {
+    return sum + (Array.isArray(entry.sets) ? entry.sets.length : 0);
+  }, 0);
+
+  var todaySummary = document.getElementById('homeTodaySummary');
+  var todayPrimary = document.getElementById('homeTodayPrimary');
+  var todaySecondary = document.getElementById('homeTodaySecondary');
+  if (todayEntries.length) {
+    var exerciseCount = exerciseNames.size;
+    todaySummary.textContent =
+      exerciseCount + (exerciseCount === 1 ? ' exercise' : ' exercises') + ' \u00B7 ' +
+      todaySetCount + (todaySetCount === 1 ? ' set' : ' sets') + ' logged today';
+    todayPrimary.textContent = 'Log another';
+    todaySecondary.hidden = false;
+  } else {
+    todaySummary.textContent = 'Nothing logged yet today';
+    todayPrimary.textContent = 'Log workout';
+    todaySecondary.hidden = true;
+  }
+
+  var weekStart = todayOrdinal - ((now.getDay() + 6) % 7);
+  var weekEntries = [];
+  var workoutDays = new Set();
+  var weekTimeSeconds = 0;
+  cachedEntries.forEach(function (entry) {
+    var parsed = parseHomeDate(entry.date);
+    if (!parsed || parsed.ordinal < weekStart || parsed.ordinal > todayOrdinal) { return; }
+    weekEntries.push(entry);
+    workoutDays.add(parsed.ordinal);
+    (Array.isArray(entry.sets) ? entry.sets : []).forEach(function (set) {
+      var kind = set.kind || (entry.sets[0] && entry.sets[0].kind) || 'strength';
+      if (kind === 'timed' || kind === 'cardio') {
+        weekTimeSeconds += Number(set.seconds) || 0;
+      }
+    });
+  });
+
+  var weekStartLabel = formatHomeOrdinal(weekStart, { weekday: 'short', day: 'numeric', month: 'short' });
+  var todayLabel = formatHomeOrdinal(todayOrdinal, { weekday: 'short', day: 'numeric', month: 'short' });
+  document.getElementById('homeWeekRange').textContent = weekStartLabel + ' \u2013 ' + todayLabel;
+  document.getElementById('homeWorkoutDays').textContent = String(workoutDays.size);
+  document.getElementById('homeExercisesCount').textContent = String(weekEntries.length);
+  document.getElementById('homeSetsCount').textContent = String(weekEntries.reduce(function (sum, entry) {
+    return sum + (Array.isArray(entry.sets) ? entry.sets.length : 0);
+  }, 0));
+  document.getElementById('homeTimeCount').textContent = formatTotalTime(weekTimeSeconds);
+
+  var weekStrip = document.getElementById('homeWeekStrip');
+  weekStrip.textContent = '';
+  var dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  for (var dayIndex = 0; dayIndex < 7; dayIndex++) {
+    var ordinal = weekStart + dayIndex;
+    var day = document.createElement('div');
+    var isToday = ordinal === todayOrdinal;
+    var isFuture = ordinal > todayOrdinal;
+    var hasEntry = workoutDays.has(ordinal);
+    day.className = 'home-week-day' +
+      (hasEntry ? ' has-entry' : '') +
+      (isToday ? ' is-today' : '') +
+      (isFuture ? ' is-future' : '');
+    day.setAttribute('aria-label',
+      formatHomeOrdinal(ordinal, { weekday: 'long', day: 'numeric', month: 'long' }) +
+      (hasEntry ? ', workout logged' : ', no workout'));
+    var letter = document.createElement('span');
+    letter.textContent = dayLetters[dayIndex];
+    var dot = document.createElement('span');
+    dot.className = 'home-week-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    day.appendChild(letter);
+    day.appendChild(dot);
+    weekStrip.appendChild(day);
+  }
+
+  var allWorkoutDays = new Set();
+  cachedEntries.forEach(function (entry) {
+    var parsed = parseHomeDate(entry.date);
+    if (parsed && parsed.ordinal <= todayOrdinal) { allWorkoutDays.add(parsed.ordinal); }
+  });
+  var streaks = getHomeStreaks(allWorkoutDays, todayOrdinal);
+  document.getElementById('homeCurrentStreak').textContent =
+    streaks.current + (streaks.current === 1 ? ' day' : ' days');
+  document.getElementById('homeBestStreak').textContent =
+    streaks.best + (streaks.best === 1 ? ' day' : ' days');
+  var streakPrompt = document.getElementById('homeStreakPrompt');
+  streakPrompt.textContent = streaks.current === 0 ? 'Start your streak today' : '';
+  streakPrompt.hidden = streaks.current !== 0;
+
+  var firstSteps = document.getElementById('homeFirstStepsCard');
+  var historyCards = document.getElementById('homeHistoryCards');
+  firstSteps.hidden = cachedEntries.length !== 0;
+  historyCards.hidden = cachedEntries.length === 0;
+
+  homeLastEntry = cachedEntries.length ? cachedEntries[0] : null;
+  var lastCard = document.getElementById('homeLastWorkoutCard');
+  if (!homeLastEntry) {
+    lastCard.hidden = true;
+    return;
+  }
+
+  lastCard.hidden = false;
+  document.getElementById('homeLastWorkoutDate').textContent =
+    formatHomeEntryDate(homeLastEntry.date, todayOrdinal);
+  document.getElementById('homeLastWorkoutExercise').textContent = homeLastEntry.exercise || '';
+  var categoryContainer = document.getElementById('homeLastWorkoutCategory');
+  categoryContainer.textContent = '';
+  var category = document.createElement('span');
+  var categoryName = homeLastEntry.category || 'Other';
+  category.className = 'log-cat-pill log-cat-' + categoryName.toLowerCase();
+  category.textContent = categoryName;
+  categoryContainer.appendChild(category);
+
+  var setsContainer = document.getElementById('homeLastWorkoutSets');
+  setsContainer.textContent = '';
+  (Array.isArray(homeLastEntry.sets) ? homeLastEntry.sets : []).forEach(function (set) {
+    var chip = document.createElement('span');
+    chip.className = 'log-set-chip';
+    chip.textContent = formatSetText(set, homeLastEntry.unit);
+    setsContainer.appendChild(chip);
+  });
+}
+
+document.getElementById('homeLogAgain').addEventListener('click', function () {
+  if (!currentUser || !homeLastEntry) { return; }
+  var exerciseName = homeLastEntry.exercise;
+  navigateTo('log');
+  document.getElementById('exerciseName').value = exerciseName;
+});
 
 function buildEntryMiniSummary(entry) {
   var sets = entry.sets || [];

@@ -19,7 +19,7 @@
     <!-- ---- Top bar ---- -->
     <header id="topBar">
       <div class="topbar-left">
-        <span class="app-name">KRAFEXA</span>
+        <a href="#home" class="app-name">KRAFEXA</a>
         <nav class="topbar-nav">
           <a href="#home" class="topbar-link">Home</a>
           <a href="#log" class="topbar-link">Workouts</a>
@@ -76,6 +76,7 @@
 
       <!-- Left sidebar -->
       <nav id="sidebar">
+        <a href="#home" class="sidebar-link" data-page="home">Home</a>
         <a href="#log" class="sidebar-link" data-page="log">Log workout</a>
         <a href="#today" class="sidebar-link" data-page="today">Today</a>
         <a href="#history" class="sidebar-link" data-page="history">History</a>
@@ -342,8 +343,162 @@
 
         <!-- == Placeholder pages == -->
         <section id="page-home" class="page" data-page="home" hidden>
-          <h1>Home</h1>
-          <p class="coming-soon">Coming soon</p>
+          <div class="home-public-view" id="homeLoggedOut" hidden>
+            <section class="home-hero-card">
+              <p class="home-hero-brand">KRAFEXA</p>
+              <h1>Track every set. See real progress.</h1>
+              <p class="home-hero-support">Log your workouts, spot your progress, and learn how to move with confidence.</p>
+              <div class="home-hero-actions">
+                <button type="button" class="home-hero-primary" id="homeLoginBtn">Log in or sign up</button>
+                <a href="#exercises" class="home-hero-secondary">Browse exercises</a>
+              </div>
+            </section>
+
+            <div class="home-feature-grid">
+              <article class="log-card home-feature-card">
+                <svg class="home-feature-icon" width="32" height="32" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
+                  <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" />
+                </svg>
+                <h2>Log in seconds</h2>
+                <p>Sets, reps, time and distance.</p>
+              </article>
+              <article class="log-card home-feature-card">
+                <svg class="home-feature-icon" width="32" height="32" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
+                  <path d="M3 3v18h18" />
+                  <path d="m7 14 4-4 3 3 6-7" />
+                </svg>
+                <h2>See your progress</h2>
+                <p>Charts and personal records.</p>
+              </article>
+              <article class="log-card home-feature-card">
+                <svg class="home-feature-icon" width="32" height="32" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
+                  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z" />
+                  <path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h8M8 10h6" />
+                </svg>
+                <h2>Learn the moves</h2>
+                <p>Exercise library, weekly planners, muscle guide.</p>
+              </article>
+            </div>
+            <p class="home-public-footer">Free to use. Your data stays yours.</p>
+          </div>
+
+          <div class="home-private-view" id="homeLoggedIn" hidden>
+            <header class="home-greeting">
+              <h1 id="homeGreeting"></h1>
+              <p id="homeFullDate" class="home-muted"></p>
+            </header>
+
+            <div class="home-loading-grid" id="homeLoading" hidden aria-label="Loading your workouts">
+              <div class="today-skeleton-card" aria-hidden="true">
+                <div class="today-skeleton-line med"></div>
+                <div class="today-skeleton-line short"></div>
+              </div>
+              <div class="today-skeleton-card" aria-hidden="true">
+                <div class="today-skeleton-line med"></div>
+                <div class="today-skeleton-line full"></div>
+                <div class="today-skeleton-line short"></div>
+              </div>
+              <div class="today-skeleton-card" aria-hidden="true">
+                <div class="today-skeleton-line med"></div>
+                <div class="today-skeleton-line full"></div>
+              </div>
+            </div>
+            <div id="homeErrorState" hidden></div>
+
+            <div class="home-dashboard" id="homeDashboard" hidden>
+              <section class="log-card home-card home-today-card">
+                <div>
+                  <h2>Today</h2>
+                  <p id="homeTodaySummary" class="home-today-summary"></p>
+                </div>
+                <div class="home-today-actions">
+                  <a href="#log" class="today-cta-btn" id="homeTodayPrimary">Log workout</a>
+                  <a href="#today" class="home-secondary-link" id="homeTodaySecondary" hidden>See today</a>
+                </div>
+              </section>
+
+              <section class="log-card home-first-steps" id="homeFirstStepsCard" hidden>
+                <div>
+                  <p class="home-eyebrow">Your training starts here</p>
+                  <h2>Welcome! Log your first workout</h2>
+                  <p class="home-muted">Start with one exercise. Your weekly view and streak will grow as you go.</p>
+                </div>
+                <div class="home-first-steps-actions">
+                  <a href="#log" class="today-cta-btn">Log workout</a>
+                  <a href="#exercises" class="home-secondary-link">Browse exercises</a>
+                </div>
+              </section>
+
+              <div class="home-history-cards" id="homeHistoryCards">
+                <section class="log-card home-card home-week-card">
+                  <div class="home-card-heading">
+                    <h2>This week</h2>
+                    <span class="home-muted" id="homeWeekRange"></span>
+                  </div>
+                  <div class="home-week-stats">
+                    <div class="home-week-stat">
+                      <span class="home-stat-label">Workout days</span>
+                      <strong id="homeWorkoutDays" class="home-stat-value">0</strong>
+                    </div>
+                    <div class="home-week-stat">
+                      <span class="home-stat-label">Exercises</span>
+                      <strong id="homeExercisesCount" class="home-stat-value">0</strong>
+                    </div>
+                    <div class="home-week-stat">
+                      <span class="home-stat-label">Sets</span>
+                      <strong id="homeSetsCount" class="home-stat-value">0</strong>
+                    </div>
+                    <div class="home-week-stat">
+                      <span class="home-stat-label">Time</span>
+                      <strong id="homeTimeCount" class="home-stat-value">0m</strong>
+                    </div>
+                  </div>
+                  <div class="home-week-strip" id="homeWeekStrip" role="group" aria-label="Workout days this week"></div>
+                </section>
+
+                <div class="home-insight-cards">
+                  <section class="log-card home-card home-streak-card">
+                    <h2>Streak</h2>
+                    <div class="home-streak-values">
+                      <div>
+                        <span class="home-stat-label">Current</span>
+                        <strong id="homeCurrentStreak" class="home-streak-number">0 days</strong>
+                      </div>
+                      <div>
+                        <span class="home-stat-label">Best</span>
+                        <strong id="homeBestStreak" class="home-streak-number">0 days</strong>
+                      </div>
+                    </div>
+                    <p class="home-muted" id="homeStreakPrompt" hidden></p>
+                  </section>
+
+                  <section class="log-card home-card home-last-workout" id="homeLastWorkoutCard">
+                    <div class="home-card-heading">
+                      <h2>Last workout</h2>
+                      <span class="home-muted" id="homeLastWorkoutDate"></span>
+                    </div>
+                    <p class="home-last-exercise" id="homeLastWorkoutExercise"></p>
+                    <div class="home-last-category" id="homeLastWorkoutCategory"></div>
+                    <div class="log-set-chips home-last-sets" id="homeLastWorkoutSets"></div>
+                    <button type="button" class="today-cta-btn" id="homeLogAgain">Log it again</button>
+                  </section>
+                </div>
+              </div>
+
+              <nav class="home-quick-links" aria-label="Quick links">
+                <a href="#log" class="home-quick-link">Log workout</a>
+                <a href="#today" class="home-quick-link">Today</a>
+                <a href="#progress" class="home-quick-link">Progress</a>
+                <a href="#exercises" class="home-quick-link">Exercises</a>
+              </nav>
+            </div>
+          </div>
         </section>
 
         <section id="page-progress" class="page" data-page="progress" hidden>
