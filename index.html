@@ -465,7 +465,84 @@
 
         <section id="page-settings" class="page" data-page="settings" hidden>
           <h1>Settings</h1>
-          <p class="coming-soon">Coming soon</p>
+          <div class="settings-layout">
+            <section class="log-card settings-card" aria-labelledby="settingsPreferencesTitle">
+              <h2 id="settingsPreferencesTitle">Preferences</h2>
+              <div class="settings-field">
+                <span class="settings-label" id="settingsUnitLabel">Default unit</span>
+                <div class="log-segmented settings-unit-toggle" id="settingsUnitToggle" role="group"
+                  aria-labelledby="settingsUnitLabel">
+                  <button type="button" class="log-seg-btn" data-value="kg" aria-pressed="false">kg</button>
+                  <button type="button" class="log-seg-btn" data-value="lbs" aria-pressed="false">lbs</button>
+                </div>
+              </div>
+              <p class="settings-saved" id="settingsUnitSaved" role="status" aria-live="polite" hidden></p>
+            </section>
+
+            <div class="settings-card-stack" id="settingsPrivateSections" hidden>
+              <section class="log-card settings-card" aria-labelledby="settingsAccountTitle">
+                <h2 id="settingsAccountTitle">Account</h2>
+                <div class="settings-field">
+                  <label class="settings-label" for="settingsEmail">Email address</label>
+                  <input type="email" id="settingsEmail" readonly />
+                </div>
+                <button type="button" class="settings-secondary-btn" id="settingsChangePassword"
+                  aria-expanded="false" aria-controls="settingsPasswordForm">Change password</button>
+                <form id="settingsPasswordForm" class="settings-password-form" novalidate hidden>
+                  <div class="settings-field">
+                    <label class="settings-label" for="settingsNewPassword">New password</label>
+                    <div class="auth-pw-row">
+                      <input type="password" id="settingsNewPassword" autocomplete="new-password" />
+                      <button type="button" class="auth-pw-toggle" id="settingsNewPasswordToggle"
+                        aria-label="Show password">Show</button>
+                    </div>
+                  </div>
+                  <div class="settings-field">
+                    <label class="settings-label" for="settingsConfirmPassword">Confirm new password</label>
+                    <div class="auth-pw-row">
+                      <input type="password" id="settingsConfirmPassword" autocomplete="new-password" />
+                      <button type="button" class="auth-pw-toggle" id="settingsConfirmPasswordToggle"
+                        aria-label="Show password">Show</button>
+                    </div>
+                  </div>
+                  <p class="settings-password-message" id="settingsPasswordMessage" role="alert" hidden></p>
+                  <button type="submit" class="settings-primary-btn" id="settingsPasswordSubmit">Update password</button>
+                </form>
+                <p class="settings-password-success" id="settingsPasswordSuccess" role="status" hidden></p>
+                <button type="button" class="btn-logout settings-logout-btn" id="settingsLogoutBtn">Log out</button>
+              </section>
+
+              <section class="log-card settings-card" aria-labelledby="settingsDataTitle">
+                <h2 id="settingsDataTitle">Your data</h2>
+                <div class="settings-export-actions">
+                  <button type="button" class="settings-primary-btn" id="settingsExportCsv" disabled>CSV</button>
+                  <button type="button" class="settings-secondary-btn" id="settingsExportJson" disabled>JSON</button>
+                </div>
+                <p class="settings-data-note">Your data stays yours. You can export it any time.</p>
+                <p class="settings-export-state" id="settingsExportState" role="status" aria-live="polite" hidden></p>
+                <div class="today-skeleton-card settings-export-loading" id="settingsExportLoading"
+                  aria-hidden="true" hidden>
+                  <div class="today-skeleton-line short"></div>
+                  <div class="today-skeleton-line med"></div>
+                </div>
+              </section>
+            </div>
+
+            <section class="log-card settings-card settings-signed-out" id="settingsSignedOutCard" hidden>
+              <p>Log in to manage your account and data</p>
+              <button type="button" class="settings-primary-btn" id="settingsLoginBtn">Log in</button>
+            </section>
+
+            <section class="log-card settings-card" aria-labelledby="settingsAboutTitle">
+              <h2 id="settingsAboutTitle">About</h2>
+              <p class="settings-app-name">KRAFEXA</p>
+              <p class="settings-muted">Version 1.0</p>
+              <a class="settings-link" href="#exercises">Exercise illustration note</a>
+              <p class="settings-about-note">Exercise illustrations are AI-generated and may contain small inaccuracies. Check your form against a qualified source.</p>
+            </section>
+
+            <p class="settings-coming-soon">Account deletion, privacy policy and terms are coming soon.</p>
+          </div>
         </section>
 
         <section id="page-help" class="page" data-page="help" hidden>

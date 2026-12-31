@@ -53,6 +53,9 @@ var cachedEntries = [];
 var lastTimeEntry = null;
 var lastTimeDebounceTimer = null;
 var lastTimeCopyNoticeTimer = null;
+var entriesLoaded = false;
+var entriesLoadFailed = false;
+var settingsUnitSavedTimer = null;
 
 // True when the page was opened from an email confirmation redirect link (not recovery)
 var initialHash = location.hash.replace('#', '');
@@ -141,6 +144,8 @@ function navigateTo(page) {
     link.classList.toggle('active', link.dataset.page === page);
   });
 
+  if (page === 'settings') { renderSettings(currentUser); }
+
   document.getElementById('mainContent').scrollTop = 0;
 
   // Keep the URL hash in sync (no extra history entry)
@@ -180,6 +185,238 @@ function updateTopBar(user) {
     profileBtn.setAttribute('aria-expanded', 'false');
   }
 }
+
+function syncSettingsUnitToggle() {
+  var unit = loadUnit();
+  document.querySelectorAll('#settingsUnitToggle .log-seg-btn').forEach(function (btn) {
+    var active = btn.dataset.value === unit;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function updateSettingsExportState() {
+  var csvButton = document.getElementById('settingsExportCsv');
+  var jsonButton = document.getElementById('settingsExportJson');
+  var state = document.getElementById('settingsExportState');
+  var loading = document.getElementById('settingsExportLoading');
+  var enabled = Boolean(currentUser && entriesLoaded && !entriesLoadFailed && cachedEntries.length);
+
+  csvButton.disabled = !enabled;
+  jsonButton.disabled = !enabled;
+  loading.hidden = !currentUser || entriesLoaded || entriesLoadFailed;
+  state.hidden = true;
+  state.textContent = '';
+
+  if (!currentUser) { return; }
+  if (entriesLoadFailed) {
+    state.textContent = 'Could not load your workouts. Please try again.';
+    state.hidden = false;
+  } else if (entriesLoaded && cachedEntries.length === 0) {
+    state.textContent = 'Nothing to export yet.';
+    state.hidden = false;
+  }
+}
+
+function resetSettingsPasswordForm() {
+  var form = document.getElementById('settingsPasswordForm');
+  if (!form) { return; }
+  form.reset();
+  form.hidden = true;
+  document.getElementById('settingsChangePassword').textContent = 'Change password';
+  document.getElementById('settingsChangePassword').setAttribute('aria-expanded', 'false');
+  document.getElementById('settingsPasswordMessage').textContent = '';
+  document.getElementById('settingsPasswordMessage').hidden = true;
+  document.getElementById('settingsNewPassword').type = 'password';
+  document.getElementById('settingsConfirmPassword').type = 'password';
+  document.getElementById('settingsPasswordSubmit').disabled = false;
+  document.getElementById('settingsPasswordSubmit').textContent = 'Update password';
+  document.getElementById('settingsNewPasswordToggle').textContent = 'Show';
+  document.getElementById('settingsConfirmPasswordToggle').textContent = 'Show';
+  document.getElementById('settingsNewPasswordToggle').setAttribute('aria-label', 'Show password');
+  document.getElementById('settingsConfirmPasswordToggle').setAttribute('aria-label', 'Show password');
+}
+
+function renderSettings(user) {
+  var isLoggedIn = Boolean(user);
+  document.getElementById('settingsPrivateSections').hidden = !isLoggedIn;
+  document.getElementById('settingsSignedOutCard').hidden = isLoggedIn;
+  document.getElementById('settingsEmail').value = isLoggedIn ? (user.email || '') : '';
+  syncSettingsUnitToggle();
+  updateSettingsExportState();
+
+  if (!isLoggedIn) {
+    resetSettingsPasswordForm();
+    var success = document.getElementById('settingsPasswordSuccess');
+    success.textContent = '';
+    success.hidden = true;
+  }
+}
+
+function showSettingsUnitSaved() {
+  var saved = document.getElementById('settingsUnitSaved');
+  saved.textContent = 'Saved';
+  saved.hidden = false;
+  if (settingsUnitSavedTimer) { clearTimeout(settingsUnitSavedTimer); }
+  settingsUnitSavedTimer = setTimeout(function () {
+    saved.hidden = true;
+    saved.textContent = '';
+  }, 2000);
+}
+
+document.querySelectorAll('#settingsUnitToggle .log-seg-btn').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var unit = this.dataset.value;
+    if (unit !== 'kg' && unit !== 'lbs') { return; }
+
+    saveUnit(unit);
+    document.getElementById('unit').value = unit;
+    syncUnitToggle();
+    progressUnit = unit;
+    renderProgressPage(cachedEntries);
+    syncSettingsUnitToggle();
+    showSettingsUnitSaved();
+  });
+});
+
+document.getElementById('settingsLoginBtn').addEventListener('click', function () {
+  openAuthModal(null);
+});
+
+document.getElementById('settingsChangePassword').addEventListener('click', function () {
+  var form = document.getElementById('settingsPasswordForm');
+  if (!form.hidden) {
+    resetSettingsPasswordForm();
+    return;
+  }
+
+  document.getElementById('settingsPasswordSuccess').hidden = true;
+  document.getElementById('settingsPasswordSuccess').textContent = '';
+  document.getElementById('settingsPasswordMessage').hidden = true;
+  form.hidden = false;
+  this.textContent = 'Cancel';
+  this.setAttribute('aria-expanded', 'true');
+  document.getElementById('settingsNewPassword').focus();
+});
+
+document.getElementById('settingsPasswordForm').addEventListener('submit', async function (event) {
+  event.preventDefault();
+  var message = document.getElementById('settingsPasswordMessage');
+  var password = document.getElementById('settingsNewPassword').value;
+  var confirmPassword = document.getElementById('settingsConfirmPassword').value;
+  message.textContent = '';
+  message.hidden = true;
+
+  if (password.length < 10) {
+    message.textContent = 'Password must be at least 10 characters.';
+  } else if (!/[a-z]/.test(password)) {
+    message.textContent = 'Password must include a lowercase letter.';
+  } else if (!/[A-Z]/.test(password)) {
+    message.textContent = 'Password must include an uppercase letter.';
+  } else if (!/[0-9]/.test(password)) {
+    message.textContent = 'Password must include a digit.';
+  } else if (password !== confirmPassword) {
+    message.textContent = 'Passwords do not match.';
+  }
+
+  if (message.textContent) {
+    message.hidden = false;
+    return;
+  }
+
+  var submitButton = document.getElementById('settingsPasswordSubmit');
+  submitButton.disabled = true;
+  submitButton.textContent = 'Updating…';
+  var result = await supabaseClient.auth.updateUser({ password: password });
+  submitButton.disabled = false;
+  submitButton.textContent = 'Update password';
+
+  if (result.error) {
+    message.textContent = 'Could not update your password. Please try again.';
+    message.hidden = false;
+    return;
+  }
+
+  resetSettingsPasswordForm();
+  var success = document.getElementById('settingsPasswordSuccess');
+  success.textContent = 'Password updated.';
+  success.hidden = false;
+});
+
+function getExportType(entry) {
+  return (entry.sets && entry.sets[0] && entry.sets[0].kind) ? entry.sets[0].kind : 'strength';
+}
+
+function csvCell(value) {
+  var cell = (value === undefined || value === null) ? '' : String(value);
+  if (/^[=+\-@]/.test(cell)) { cell = "'" + cell; }
+  return '"' + cell.replace(/"/g, '""') + '"';
+}
+
+function downloadSettingsExport(filename, content, mimeType) {
+  var blob = new Blob([content], { type: mimeType });
+  var url = URL.createObjectURL(blob);
+  var link = document.createElement('a');
+  link.className = 'settings-download-link';
+  link.href = url;
+  link.download = filename;
+  link.textContent = 'Download export';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+}
+
+function exportWorkoutsCsv() {
+  if (!entriesLoaded || cachedEntries.length === 0) { return; }
+  var rows = [[
+    'date', 'category', 'exercise', 'type', 'unit',
+    'set_number', 'reps', 'weight', 'seconds', 'distance'
+  ]];
+
+  cachedEntries.forEach(function (entry) {
+    (entry.sets || []).forEach(function (set, index) {
+      rows.push([
+        entry.date,
+        entry.category,
+        entry.exercise,
+        getExportType(entry),
+        entry.unit,
+        index + 1,
+        set.reps,
+        set.weight,
+        set.seconds,
+        set.distance
+      ]);
+    });
+  });
+
+  var csv = rows.map(function (row) {
+    return row.map(csvCell).join(',');
+  }).join('\r\n');
+  downloadSettingsExport('workouts-' + todayISO() + '.csv', csv, 'text/csv;charset=utf-8');
+}
+
+function exportWorkoutsJson() {
+  if (!entriesLoaded || cachedEntries.length === 0) { return; }
+  var entries = cachedEntries.map(function (entry) {
+    return {
+      entry_date: entry.date,
+      category: entry.category,
+      exercise: entry.exercise,
+      unit: entry.unit,
+      sets: entry.sets
+    };
+  });
+  downloadSettingsExport(
+    'workouts-' + todayISO() + '.json',
+    JSON.stringify(entries, null, 2),
+    'application/json'
+  );
+}
+
+document.getElementById('settingsExportCsv').addEventListener('click', exportWorkoutsCsv);
+document.getElementById('settingsExportJson').addEventListener('click', exportWorkoutsJson);
 
 // Top-bar "Log in" button — opens the popup with no specific destination;
 // after login, the user stays on the current page.
@@ -251,11 +488,14 @@ if (mobileMenuBtn && mobileMenu) {
   });
 }
 
-// Log out
-document.getElementById('logoutBtn').addEventListener('click', async function () {
+// Log out from either account control.
+async function handleLogoutClick() {
   await supabaseClient.auth.signOut();
   // onAuthStateChange fires → handleAuthChange(null) clears everything
-});
+}
+
+document.getElementById('logoutBtn').addEventListener('click', handleLogoutClick);
+document.getElementById('settingsLogoutBtn').addEventListener('click', handleLogoutClick);
 
 // =============================================================
 // -- Auth popup --
@@ -429,6 +669,8 @@ function wirePasswordToggle(toggleId, inputId) {
 wirePasswordToggle('authPwToggle', 'authPassword');
 wirePasswordToggle('authNewPwToggle', 'authNewPassword');
 wirePasswordToggle('authConfirmPwToggle', 'authConfirmPassword');
+wirePasswordToggle('settingsNewPasswordToggle', 'settingsNewPassword');
+wirePasswordToggle('settingsConfirmPasswordToggle', 'settingsConfirmPassword');
 
 // X button closes the popup (cancelled = true → return to last public page)
 document.getElementById('authModalClose').addEventListener('click', function () {
@@ -624,6 +866,10 @@ function handleAuthChange(user) {
   updateTopBar(user);
 
   if (user) {
+    entriesLoaded = false;
+    entriesLoadFailed = false;
+    renderSettings(user);
+
     // User just logged in (or already had a session on page load)
     closeAuthModal(false); // close without redirecting to lastPublicPage
 
@@ -638,6 +884,9 @@ function handleAuthChange(user) {
     // User logged out or has no session
     // Clear in-memory cache, form state, and displayed email
     cachedEntries = [];
+    entriesLoaded = false;
+    entriesLoadFailed = false;
+    renderSettings(null);
     document.getElementById('userEmail').textContent = '';
     cancelEdit();
 
@@ -735,6 +984,7 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
 
   currentUser = user;
   updateTopBar(user);
+  renderSettings(user);
 
   // Decide the starting page
   var hash = location.hash.replace('#', '');
@@ -1648,18 +1898,27 @@ document.getElementById('logSetsPlus').addEventListener('click', function () {
 //   #todayInLog     — Log page sidebar (today only, grouped compact cards)
 // Called after login and after every successful write.
 async function loadAndRender() {
+  entriesLoaded = false;
+  entriesLoadFailed = false;
+  renderSettings(currentUser);
   renderTodaySkeleton();
   renderHistorySkeleton();
   renderProgressSkeleton();
 
   var entries = await fetchEntries();
   if (entries === null) {
+    entriesLoaded = false;
+    entriesLoadFailed = true;
+    renderSettings(currentUser);
     renderTodayError();
     renderHistoryError();
     renderProgressError();
     return;
   }
   cachedEntries = entries;
+  entriesLoaded = true;
+  entriesLoadFailed = false;
+  renderSettings(currentUser);
   renderLastTimeCard();
 
   renderHistoryPage(entries);

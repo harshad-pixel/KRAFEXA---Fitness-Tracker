@@ -3471,6 +3471,237 @@ select:focus {
   }
 }
 
+#page-settings > h1 {
+  margin-bottom: 1rem;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+}
+
+.settings-card-stack {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.settings-card {
+  min-width: 0;
+}
+
+.settings-card h2 {
+  margin-bottom: 0.9rem;
+}
+
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+  margin-bottom: 0.9rem;
+}
+
+.settings-label {
+  color: #4a5568;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.settings-unit-toggle {
+  width: 100%;
+  max-width: 14rem;
+}
+
+#settingsEmail {
+  background: #f8fafc;
+  color: #4a5568;
+  cursor: default;
+}
+
+.settings-primary-btn,
+.settings-secondary-btn {
+  min-height: 44px;
+  padding: 0.65rem 0.95rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.settings-primary-btn {
+  background: #4299e1;
+  color: #ffffff;
+}
+
+.settings-primary-btn:hover,
+.settings-primary-btn:focus-visible {
+  background: #3182ce;
+}
+
+.settings-secondary-btn {
+  border-color: #cbd5e0;
+  background: #ffffff;
+  color: #2b6cb0;
+}
+
+.settings-secondary-btn:hover,
+.settings-secondary-btn:focus-visible {
+  border-color: #90cdf4;
+  background: #ebf8ff;
+}
+
+.settings-primary-btn:focus-visible,
+.settings-secondary-btn:focus-visible {
+  outline: 2px solid #2b6cb0;
+  outline-offset: 2px;
+}
+
+.settings-primary-btn:disabled,
+.settings-secondary-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.settings-saved,
+.settings-password-success {
+  margin-top: 0.65rem;
+  color: #276749;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.settings-password-form {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.settings-password-form .auth-pw-toggle {
+  min-height: 44px;
+}
+
+.settings-password-message,
+.settings-export-state {
+  margin: 0.5rem 0 0.75rem;
+  color: #c53030;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.settings-password-form .settings-primary-btn {
+  width: 100%;
+}
+
+.settings-logout-btn {
+  width: auto;
+  min-height: 44px;
+  margin-top: 1rem;
+  text-align: center;
+}
+
+.settings-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.settings-export-actions .settings-primary-btn,
+.settings-export-actions .settings-secondary-btn {
+  min-width: 6rem;
+}
+
+.settings-data-note,
+.settings-muted {
+  margin-top: 0.65rem;
+  color: #718096;
+  font-size: 0.85rem;
+}
+
+.settings-export-state {
+  color: #718096;
+}
+
+.settings-export-loading {
+  margin-top: 0.75rem;
+}
+
+.settings-signed-out p {
+  margin-bottom: 0.8rem;
+  color: #4a5568;
+  font-weight: 600;
+}
+
+.settings-signed-out .settings-primary-btn {
+  width: auto;
+}
+
+.settings-app-name {
+  color: #2d3748;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.settings-link {
+  display: inline-block;
+  margin-top: 0.75rem;
+  color: #2b6cb0;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.settings-link:hover,
+.settings-link:focus-visible {
+  text-decoration: underline;
+}
+
+.settings-about-note {
+  margin-top: 0.75rem;
+  color: #718096;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.settings-coming-soon {
+  padding: 0.1rem 0.25rem 0.5rem;
+  color: #a0aec0;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.settings-download-link {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+}
+
+@media (max-width: 899px) {
+  .settings-layout,
+  .settings-card-stack {
+    gap: 0.75rem;
+  }
+
+  .settings-card {
+    padding: 1rem;
+  }
+
+  .settings-export-actions .settings-primary-btn,
+  .settings-export-actions .settings-secondary-btn {
+    flex: 1 1 6rem;
+  }
+
+  .settings-signed-out .settings-primary-btn {
+    width: 100%;
+  }
+}
+
 [hidden] {
   display: none !important;
 }
