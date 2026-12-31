@@ -50,6 +50,9 @@ var categoryManuallyChosen = false;
 // In-memory cache of entries — updated after every successful Supabase call
 // so startEdit() can look up an entry without an extra network round-trip.
 var cachedEntries = [];
+var lastTimeEntry = null;
+var lastTimeDebounceTimer = null;
+var lastTimeCopyNoticeTimer = null;
 
 // True when the page was opened from an email confirmation redirect link (not recovery)
 var initialHash = location.hash.replace('#', '');
@@ -902,6 +905,137 @@ function formatSetText(set, unit) {
   return set.reps + ' x ' + set.weight + ' ' + unit;
 }
 
+// Show the most recent matching workout and allow its set values to be copied.
+function normalizeLastTimeExerciseName(name) {
+  return String(name || '').toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatLastTimeDate(dateString) {
+  var parts = String(dateString || '').split('-').map(Number);
+  if (parts.length !== 3 || parts.some(function (part) { return !Number.isFinite(part); })) {
+    return String(dateString || '');
+  }
+
+  var entryDay = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+  var todayParts = todayISO().split('-').map(Number);
+  var todayDay = Date.UTC(todayParts[0], todayParts[1] - 1, todayParts[2]);
+  var daysAgo = Math.floor((todayDay - entryDay) / 86400000);
+  if (daysAgo <= 0) { return 'Today'; }
+  if (daysAgo === 1) { return 'Yesterday'; }
+  if (daysAgo <= 7) { return daysAgo + ' days ago'; }
+
+  var date = new Date(entryDay);
+  var weekday = date.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
+  var day = date.toLocaleDateString('en-GB', { day: 'numeric', timeZone: 'UTC' });
+  var month = date.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
+  return weekday + ' ' + day + ' ' + month;
+}
+
+function renderLastTimeCard() {
+  var card = document.getElementById('lastTimeCard');
+  var label = document.getElementById('lastTimeLabel');
+  var pills = document.getElementById('lastTimePills');
+  var setsWrap = document.getElementById('lastTimeSets');
+  var key = normalizeLastTimeExerciseName(document.getElementById('exerciseName').value);
+  var match = (editingId === null && key)
+    ? cachedEntries.find(function (entry) {
+      return normalizeLastTimeExerciseName(entry.exercise) === key;
+    })
+    : null;
+
+  if (!match || !Array.isArray(match.sets) || match.sets.length === 0) {
+    lastTimeEntry = null;
+    card.hidden = true;
+    label.textContent = '';
+    pills.textContent = '';
+    setsWrap.textContent = '';
+    var notice = document.getElementById('lastTimeCopyNotice');
+    notice.hidden = true;
+    notice.textContent = '';
+    if (lastTimeCopyNoticeTimer) { clearTimeout(lastTimeCopyNoticeTimer); }
+    return;
+  }
+
+  var notice = document.getElementById('lastTimeCopyNotice');
+  notice.hidden = true;
+  notice.textContent = '';
+  if (lastTimeCopyNoticeTimer) { clearTimeout(lastTimeCopyNoticeTimer); }
+
+  lastTimeEntry = match;
+  label.textContent = 'Last time: ' + formatLastTimeDate(match.date);
+  pills.textContent = '';
+
+  var typePill = document.createElement('span');
+  typePill.className = 'today-type-pill';
+  typePill.textContent = getEntryTypeLabel(match);
+  pills.appendChild(typePill);
+
+  var categoryPill = document.createElement('span');
+  categoryPill.className = 'log-cat-pill log-cat-' + String(match.category || 'other').toLowerCase();
+  categoryPill.textContent = match.category || 'Other';
+  pills.appendChild(categoryPill);
+
+  setsWrap.textContent = '';
+  match.sets.slice(0, 8).forEach(function (set) {
+    var chip = document.createElement('span');
+    chip.className = 'log-set-chip';
+    chip.textContent = formatSetText(set, match.unit);
+    setsWrap.appendChild(chip);
+  });
+  if (match.sets.length > 8) {
+    var moreChip = document.createElement('span');
+    moreChip.className = 'log-set-chip log-last-time-more';
+    moreChip.textContent = '+' + (match.sets.length - 8) + ' more';
+    setsWrap.appendChild(moreChip);
+  }
+
+  card.hidden = false;
+}
+
+function scheduleLastTimeUpdate() {
+  if (lastTimeDebounceTimer) { clearTimeout(lastTimeDebounceTimer); }
+  lastTimeDebounceTimer = setTimeout(renderLastTimeCard, 150);
+}
+
+function copyLastTimeEntrySets() {
+  if (lastTimeDebounceTimer) { clearTimeout(lastTimeDebounceTimer); }
+  renderLastTimeCard();
+  if (!lastTimeEntry || editingId !== null) { return; }
+  var sets = lastTimeEntry.sets;
+  var type = sets[0].kind || 'strength';
+  if (['strength', 'bodyweight', 'timed', 'cardio'].indexOf(type) === -1) {
+    type = 'strength';
+  }
+
+  document.getElementById('unit').value = lastTimeEntry.unit || loadUnit();
+  syncUnitToggle();
+  document.getElementById('numSets').value = String(sets.length);
+  setExerciseType(type, false);
+  renderSetRows(sets.length, sets);
+
+  if (!categoryManuallyChosen) {
+    document.getElementById('category').value = lastTimeEntry.category;
+    syncCategoryChips();
+    clearCategoryInvalid();
+  }
+
+  var firstInput = document.querySelector('#setsContainer input');
+  if (firstInput) { firstInput.focus(); }
+
+  var notice = document.getElementById('lastTimeCopyNotice');
+  notice.textContent = 'Sets copied';
+  notice.hidden = false;
+  if (lastTimeCopyNoticeTimer) { clearTimeout(lastTimeCopyNoticeTimer); }
+  lastTimeCopyNoticeTimer = setTimeout(function () {
+    notice.hidden = true;
+    notice.textContent = '';
+  }, 2000);
+}
+
 function detectDefaultType(category, exerciseName) {
   if (category === 'Cardio') { return 'cardio'; }
 
@@ -1350,6 +1484,7 @@ function chooseExerciseSuggestion(index) {
   var input = document.getElementById('exerciseName');
   input.value = item.name;
   closeExerciseSuggestions();
+  scheduleLastTimeUpdate();
 }
 
 function getExerciseNameForSave() {
@@ -1413,6 +1548,7 @@ var exerciseNameInput = document.getElementById('exerciseName');
 exerciseNameInput.addEventListener('focus', function () {
   if (editingId === null) { renderExerciseSuggestions(); }
 });
+exerciseNameInput.addEventListener('input', scheduleLastTimeUpdate);
 exerciseNameInput.addEventListener('input', function () {
   if (editingId !== null) {
     closeExerciseSuggestions();
@@ -1466,6 +1602,8 @@ document.addEventListener('click', function (event) {
   var picker = document.querySelector('.log-exercise-picker');
   if (picker && !picker.contains(event.target)) { closeExerciseSuggestions(); }
 });
+
+document.getElementById('copyLastTimeSets').addEventListener('click', copyLastTimeEntrySets);
 
 // Wire exercise type segmented control
 document.querySelectorAll('#logTypeToggle .log-seg-btn').forEach(function (btn) {
@@ -1522,6 +1660,7 @@ async function loadAndRender() {
     return;
   }
   cachedEntries = entries;
+  renderLastTimeCard();
 
   renderHistoryPage(entries);
 
@@ -3177,6 +3316,7 @@ function startEdit(id) {
   }
 
   editingId = id;
+  renderLastTimeCard();
 
   // Determine saved type from first set (defaulting old entries with no kind to strength)
   var savedType = (entry.sets && entry.sets[0] && entry.sets[0].kind) ? entry.sets[0].kind : 'strength';
@@ -3242,6 +3382,7 @@ function cancelEdit(returnToPrevious) {
   setExerciseType('strength', false);
   syncUnitToggle();
   renderSetRows(1, []);
+  renderLastTimeCard();
 
   // Restore Add mode look
   var card = document.getElementById('logFormCard');
