@@ -58,6 +58,8 @@ var lastTimeCopyNoticeTimer = null;
 var entriesLoaded = false;
 var entriesLoadFailed = false;
 var settingsUnitSavedTimer = null;
+var accountDeletionInProgress = false;
+var accountDeletedNoticeTimer = null;
 var helpSearchDebounceTimer = null;
 
 // True when the page was opened from an email confirmation redirect link (not recovery)
@@ -243,6 +245,72 @@ function resetSettingsPasswordForm() {
   document.getElementById('settingsConfirmPasswordToggle').setAttribute('aria-label', 'Show password');
 }
 
+function clearAccountDeletePanel() {
+  var panel = document.getElementById('settingsDeletePanel');
+  var toggle = document.getElementById('settingsDeleteAccountToggle');
+  var password = document.getElementById('settingsDeletePassword');
+  var passwordToggle = document.getElementById('settingsDeletePasswordToggle');
+  var confirmButton = document.getElementById('settingsDeleteConfirm');
+  var cancelButton = document.getElementById('settingsDeleteCancel');
+  var message = document.getElementById('settingsDeleteMessage');
+
+  panel.hidden = true;
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.disabled = false;
+  document.getElementById('settingsDeleteConfirmText').value = '';
+  password.value = '';
+  password.type = 'password';
+  passwordToggle.textContent = 'Show';
+  passwordToggle.setAttribute('aria-label', 'Show password');
+  passwordToggle.disabled = false;
+  confirmButton.disabled = true;
+  confirmButton.textContent = 'Delete account permanently';
+  cancelButton.disabled = false;
+  message.textContent = '';
+  message.hidden = true;
+}
+
+function setAccountDeleteBusy(busy) {
+  var toggle = document.getElementById('settingsDeleteAccountToggle');
+  var confirmButton = document.getElementById('settingsDeleteConfirm');
+  var cancelButton = document.getElementById('settingsDeleteCancel');
+  var passwordToggle = document.getElementById('settingsDeletePasswordToggle');
+
+  toggle.disabled = busy;
+  cancelButton.disabled = busy;
+  passwordToggle.disabled = busy;
+  confirmButton.disabled = busy || document.getElementById('settingsDeleteConfirmText').value !== 'DELETE';
+  confirmButton.textContent = busy ? 'Deleting...' : 'Delete account permanently';
+}
+
+function showAccountDeletedNotice() {
+  var existing = document.getElementById('accountDeletedBanner');
+  if (existing) { existing.remove(); }
+  if (accountDeletedNoticeTimer) { clearTimeout(accountDeletedNoticeTimer); }
+
+  var banner = document.createElement('div');
+  banner.id = 'accountDeletedBanner';
+  banner.className = 'account-deleted-banner';
+  banner.setAttribute('role', 'status');
+  var message = document.createElement('span');
+  message.textContent = 'Your account and all your data were deleted.';
+  var closeButton = document.createElement('button');
+  closeButton.type = 'button';
+  closeButton.setAttribute('aria-label', 'Close notification');
+  closeButton.textContent = '\u00D7';
+  closeButton.addEventListener('click', function () {
+    if (banner.parentNode) { banner.remove(); }
+    if (accountDeletedNoticeTimer) { clearTimeout(accountDeletedNoticeTimer); }
+  });
+  banner.appendChild(message);
+  banner.appendChild(closeButton);
+  document.body.appendChild(banner);
+
+  accountDeletedNoticeTimer = setTimeout(function () {
+    if (banner.parentNode) { banner.remove(); }
+  }, 5000);
+}
+
 function renderSettings(user) {
   var isLoggedIn = Boolean(user);
   document.getElementById('settingsPrivateSections').hidden = !isLoggedIn;
@@ -253,6 +321,7 @@ function renderSettings(user) {
 
   if (!isLoggedIn) {
     resetSettingsPasswordForm();
+    clearAccountDeletePanel();
     var success = document.getElementById('settingsPasswordSuccess');
     success.textContent = '';
     success.hidden = true;
@@ -427,6 +496,88 @@ function exportWorkoutsJson() {
 
 document.getElementById('settingsExportCsv').addEventListener('click', exportWorkoutsCsv);
 document.getElementById('settingsExportJson').addEventListener('click', exportWorkoutsJson);
+
+document.getElementById('settingsDeleteExportLink').addEventListener('click', function (event) {
+  event.preventDefault();
+  document.getElementById('settingsExportActions').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
+document.getElementById('settingsDeleteAccountToggle').addEventListener('click', function () {
+  var panel = document.getElementById('settingsDeletePanel');
+  panel.hidden = false;
+  document.getElementById('settingsDeleteMessage').textContent = '';
+  document.getElementById('settingsDeleteMessage').hidden = true;
+  this.setAttribute('aria-expanded', 'true');
+  document.getElementById('settingsDeleteConfirmText').focus();
+});
+
+document.getElementById('settingsDeleteConfirmText').addEventListener('input', function () {
+  document.getElementById('settingsDeleteConfirm').disabled =
+    accountDeletionInProgress || this.value !== 'DELETE';
+});
+
+document.getElementById('settingsDeleteCancel').addEventListener('click', clearAccountDeletePanel);
+
+document.getElementById('settingsDeleteConfirm').addEventListener('click', async function () {
+  var confirmText = document.getElementById('settingsDeleteConfirmText');
+  var password = document.getElementById('settingsDeletePassword').value;
+  var message = document.getElementById('settingsDeleteMessage');
+  if (!currentUser || confirmText.value !== 'DELETE') { return; }
+
+  message.textContent = '';
+  message.hidden = true;
+  accountDeletionInProgress = true;
+  setAccountDeleteBusy(true);
+
+  var verification;
+  try {
+    verification = await supabaseClient.auth.signInWithPassword({
+      email: currentUser.email,
+      password: password
+    });
+  } catch {
+    accountDeletionInProgress = false;
+    message.textContent = "That password isn't correct.";
+    message.hidden = false;
+    setAccountDeleteBusy(false);
+    return;
+  }
+  if (verification.error) {
+    accountDeletionInProgress = false;
+    message.textContent = "That password isn't correct.";
+    message.hidden = false;
+    setAccountDeleteBusy(false);
+    return;
+  }
+
+  var deletion;
+  try {
+    deletion = await supabaseClient.rpc('delete_my_account');
+  } catch {
+    accountDeletionInProgress = false;
+    message.textContent = 'Could not delete your account. Please try again.';
+    message.hidden = false;
+    setAccountDeleteBusy(false);
+    return;
+  }
+  if (deletion.error) {
+    accountDeletionInProgress = false;
+    message.textContent = 'Could not delete your account. Please try again.';
+    message.hidden = false;
+    setAccountDeleteBusy(false);
+    return;
+  }
+
+  try {
+    await supabaseClient.auth.signOut({ scope: 'local' });
+  } catch {
+    // The account is deleted; continue clearing local state if sign-out fails.
+  }
+  accountDeletionInProgress = false;
+  handleAuthChange(null);
+  navigateTo('home');
+  showAccountDeletedNotice();
+});
 
 // Top-bar "Log in" button — opens the popup with no specific destination;
 // after login, the user stays on the current page.
@@ -691,6 +842,7 @@ wirePasswordToggle('authNewPwToggle', 'authNewPassword');
 wirePasswordToggle('authConfirmPwToggle', 'authConfirmPassword');
 wirePasswordToggle('settingsNewPasswordToggle', 'settingsNewPassword');
 wirePasswordToggle('settingsConfirmPasswordToggle', 'settingsConfirmPassword');
+wirePasswordToggle('settingsDeletePasswordToggle', 'settingsDeletePassword');
 
 // X button closes the popup (cancelled = true → return to last public page)
 document.getElementById('authModalClose').addEventListener('click', function () {
@@ -912,6 +1064,7 @@ function handleAuthChange(user) {
   } else {
     // User logged out or has no session
     // Clear in-memory cache, form state, and displayed email
+    accountDeletionInProgress = false;
     cachedEntries = [];
     entriesLoaded = false;
     entriesLoadFailed = false;
@@ -965,6 +1118,9 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
     // Keep the recovery popup open until the user finishes saving the new password
     return;
   }
+
+  // Password re-checking during account deletion can emit SIGNED_IN.
+  if (accountDeletionInProgress && event === 'SIGNED_IN') { return; }
 
   if (event === 'SIGNED_IN' && session &&
       (pendingEmailConfirm || (hash.indexOf('access_token=') === 0 && hash.indexOf('type=recovery') === -1))) {

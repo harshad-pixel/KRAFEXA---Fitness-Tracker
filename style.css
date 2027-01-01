@@ -3625,6 +3625,144 @@ select:focus {
   font-size: 0.85rem;
 }
 
+.settings-danger-zone {
+  border-color: #feb2b2;
+  background: #fffafa;
+}
+
+.settings-danger-zone h2 {
+  color: #9b2c2c;
+}
+
+.settings-danger-zone > p {
+  color: #744;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.settings-delete-export-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0.1rem 0 0.55rem;
+  color: #2b6cb0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.settings-danger-outline-btn,
+.settings-danger-btn {
+  min-height: 44px;
+  padding: 0.65rem 0.95rem;
+  border: 1px solid #e53e3e;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, opacity 0.15s;
+}
+
+.settings-danger-outline-btn {
+  background: #ffffff;
+  color: #c53030;
+}
+
+.settings-danger-outline-btn:hover,
+.settings-danger-outline-btn:focus-visible {
+  background: #fff5f5;
+}
+
+.settings-danger-btn {
+  background: #c53030;
+  color: #ffffff;
+}
+
+.settings-danger-btn:hover,
+.settings-danger-btn:focus-visible {
+  background: #9b2c2c;
+}
+
+.settings-danger-btn:disabled,
+.settings-danger-outline-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.settings-delete-panel {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid #fed7d7;
+  border-radius: 10px;
+  background: #fff5f5;
+}
+
+.settings-delete-warning {
+  margin-bottom: 0.85rem;
+  color: #9b2c2c !important;
+  font-weight: 700;
+}
+
+.settings-delete-message {
+  margin: 0 0 0.75rem;
+  color: #c53030;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.settings-delete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.settings-delete-actions .settings-danger-btn {
+  flex: 1 1 14rem;
+}
+
+.settings-delete-actions .settings-secondary-btn {
+  min-height: 44px;
+}
+
+.account-deleted-banner {
+  position: fixed;
+  top: 4.25rem;
+  right: 1.5rem;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: min(34rem, calc(100vw - 2rem));
+  padding: 0.65rem 0.75rem 0.65rem 1rem;
+  border: 1px solid #9ae6b4;
+  border-radius: 9px;
+  background: #f0fff4;
+  color: #276749;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.account-deleted-banner button {
+  flex: 0 0 auto;
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #276749;
+  font: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.account-deleted-banner button:hover,
+.account-deleted-banner button:focus-visible {
+  background: #c6f6d5;
+}
+
 .settings-export-state {
   color: #718096;
 }
@@ -4137,6 +4275,25 @@ select:focus {
 
   .settings-signed-out .settings-primary-btn {
     width: 100%;
+  }
+
+  .settings-danger-outline-btn,
+  .settings-delete-actions .settings-danger-btn,
+  .settings-delete-actions .settings-secondary-btn {
+    width: 100%;
+  }
+
+  .settings-delete-actions .settings-danger-btn {
+    flex-basis: 100%;
+  }
+
+  .settings-delete-panel {
+    padding: 0.85rem;
+  }
+
+  .account-deleted-banner {
+    top: calc(3.5rem + env(safe-area-inset-top) + 0.5rem);
+    right: 0.75rem;
   }
 
   .home-hero-card {

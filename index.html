@@ -673,7 +673,7 @@
 
               <section class="log-card settings-card" aria-labelledby="settingsDataTitle">
                 <h2 id="settingsDataTitle">Your data</h2>
-                <div class="settings-export-actions">
+                <div class="settings-export-actions" id="settingsExportActions">
                   <button type="button" class="settings-primary-btn" id="settingsExportCsv" disabled>CSV</button>
                   <button type="button" class="settings-secondary-btn" id="settingsExportJson" disabled>JSON</button>
                 </div>
@@ -683,6 +683,34 @@
                   aria-hidden="true" hidden>
                   <div class="today-skeleton-line short"></div>
                   <div class="today-skeleton-line med"></div>
+                </div>
+              </section>
+
+              <section class="log-card settings-card settings-danger-zone" aria-labelledby="settingsDeleteTitle">
+                <h2 id="settingsDeleteTitle">Delete account</h2>
+                <p>Permanently delete your account and all your workouts. This can't be undone.</p>
+                <a class="settings-delete-export-link" href="#settingsExportActions" id="settingsDeleteExportLink">Export my workouts first</a>
+                <button type="button" class="settings-danger-outline-btn" id="settingsDeleteAccountToggle"
+                  aria-expanded="false" aria-controls="settingsDeletePanel">Delete my account</button>
+                <div class="settings-delete-panel" id="settingsDeletePanel" hidden>
+                  <p class="settings-delete-warning">This permanently deletes your account and every workout you've logged.</p>
+                  <div class="settings-field">
+                    <label class="settings-label" for="settingsDeleteConfirmText">Type DELETE to confirm</label>
+                    <input type="text" id="settingsDeleteConfirmText" autocomplete="off" />
+                  </div>
+                  <div class="settings-field">
+                    <label class="settings-label" for="settingsDeletePassword">Password</label>
+                    <div class="auth-pw-row">
+                      <input type="password" id="settingsDeletePassword" autocomplete="current-password" />
+                      <button type="button" class="auth-pw-toggle" id="settingsDeletePasswordToggle"
+                        aria-label="Show password">Show</button>
+                    </div>
+                  </div>
+                  <p class="settings-delete-message" id="settingsDeleteMessage" role="alert" hidden></p>
+                  <div class="settings-delete-actions">
+                    <button type="button" class="settings-danger-btn" id="settingsDeleteConfirm" disabled>Delete account permanently</button>
+                    <button type="button" class="settings-secondary-btn" id="settingsDeleteCancel">Cancel</button>
+                  </div>
                 </div>
               </section>
             </div>
@@ -704,7 +732,6 @@
               <p class="settings-about-note">Exercise illustrations are AI-generated and may contain small inaccuracies. Check your form against a qualified source.</p>
             </section>
 
-            <p class="settings-coming-soon">Account deletion is coming soon.</p>
           </div>
         </section>
 
@@ -828,7 +855,7 @@
                 <details class="log-card help-question">
                   <summary>Can I delete my account?</summary>
                   <div class="help-answer">
-                    <p>Account deletion is coming soon.</p>
+                    <p>Yes. Go to Settings, open Delete account, and follow the steps. It permanently removes your account and all your workouts. Export them first if you want a copy.</p>
                   </div>
                 </details>
               </section>
@@ -875,10 +902,10 @@
               <p>Supabase provides the database and login, Brevo sends account emails, GitHub Pages hosts the website, and jsDelivr delivers a script library and receives your IP address when your browser loads it. Data may be processed on servers outside India.</p>
 
               <h2>How long we keep it</h2>
-              <p>We keep your data until you delete your account. Account deletion is coming soon. Until then, email us to request it.</p>
+              <p>You can delete your account any time in Settings. This permanently removes your account and your workouts from our database. Copies in provider backups may remain for a limited time.</p>
 
               <h2>Your rights</h2>
-              <p>You can view and edit your workouts in the app, and export them as CSV or JSON in Settings. You can ask us to correct or delete your data, and to tell you what we hold. Contact <a data-policy-contact href="mailto:krafexa.fitnesstracker@gmail.com">krafexa.fitnesstracker@gmail.com</a> to do this.</p>
+              <p>You can view and edit your workouts in the app, export them as CSV or JSON in Settings, and delete your account in Settings. You can also ask us to correct your data or tell you what we hold. Contact <a data-policy-contact href="mailto:krafexa.fitnesstracker@gmail.com">krafexa.fitnesstracker@gmail.com</a> to do this.</p>
 
               <h2>Security</h2>
               <p>Connections use HTTPS, passwords are hashed, and each account's workouts are protected so that only that account can read them. No system is completely secure.</p>
@@ -919,7 +946,7 @@
               <p>The app is provided as is and may change, be interrupted or be discontinued. We may update these terms, and will change the date above when we do.</p>
 
               <h2>Ending your account</h2>
-              <p>You can stop using the app any time. We may suspend accounts that break these terms.</p>
+              <p>You can stop using the app any time. You can delete your account in Settings at any time. We may suspend accounts that break these terms.</p>
 
               <h2>Liability</h2>
               <p>To the extent the law allows, we aren't liable for indirect losses or for injury resulting from your use of the exercise content.</p>
