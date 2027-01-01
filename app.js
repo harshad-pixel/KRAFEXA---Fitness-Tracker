@@ -83,6 +83,24 @@ var profileDeleteConfirmTimer = null;
 var profileBackendUsernameError = '';
 var profileBackendDobError = '';
 var profileSignupUsernameErrorUserId = null;
+var avatarUrlCache = new Map();
+var avatarCacheGeneration = 0;
+var avatarRenderTokens = new WeakMap();
+var avatarRenderCounter = 0;
+var profilePhotoNoticeTimer = null;
+var profilePhotoRemoveTimer = null;
+var profilePhotoRemoveConfirm = false;
+var profileCropObjectUrls = [];
+var profileCropPreviousFocus = null;
+var profileCropPreviousBodyOverflow = '';
+var profileCropPreviousMainOverflow = '';
+var profileCropImageSize = { width: 0, height: 0 };
+var profileCropScale = 1;
+var profileCropZoom = 1;
+var profileCropX = 0;
+var profileCropY = 0;
+var profileCropPointer = null;
+var profilePhotoBusy = false;
 
 // True when the page was opened from an email confirmation redirect link (not recovery)
 var initialHash = location.hash.replace('#', '');
@@ -433,13 +451,342 @@ function profileSnapshot(values) {
 function updateProfilePreview() {
   var name = document.getElementById('profileDisplayName').value.trim();
   var username = document.getElementById('profileUsername').value.trim();
-  var email = currentUser && currentUser.email ? currentUser.email : '';
-  var basis = name || username || email;
-  var words = name.trim().split(/\s+/).filter(Boolean);
-  var initials = name && words.length > 1 ? words[0].charAt(0) + words[1].charAt(0) : basis.charAt(0);
-  document.getElementById('profileAvatar').textContent = initials.toUpperCase();
+  var avatar = document.getElementById('profileAvatar');
+  if (!currentProfile || !currentProfile.avatar_path) {
+    renderAvatarInitials(avatar, {
+      display_name: name,
+      username: username,
+      user_id: currentUser ? currentUser.id : null
+    }, 72);
+  }
   document.getElementById('profileDisplayPreview').textContent = name || username || 'Your profile';
   document.getElementById('profileUsernamePreview').textContent = username ? '@' + username : '';
+}
+
+function getProfileInitials(profile) {
+  var name = profile && typeof profile.display_name === 'string' ? profile.display_name.trim() : '';
+  var words = name.split(/\s+/).filter(Boolean);
+  if (words.length > 1) { return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase(); }
+  var username = profile && typeof profile.username === 'string' ? profile.username.trim() : '';
+  var email = currentUser && currentUser.email ? currentUser.email : '';
+  return (name || username || email).charAt(0).toUpperCase();
+}
+
+async function getAvatarUrl(path, refresh) {
+  var cached = avatarUrlCache.get(path);
+  if (!refresh && cached && Date.now() < cached.expiresAt - 300000) {
+    return cached.url;
+  }
+  var generation = avatarCacheGeneration;
+  var result = await supabaseClient.storage.from('avatars').createSignedUrl(path, 3600);
+  if (result.error || !result.data || !result.data.signedUrl) {
+    throw new Error('avatar-url-failed');
+  }
+  var entry = { url: result.data.signedUrl, expiresAt: Date.now() + 3600000 };
+  if (generation === avatarCacheGeneration) { avatarUrlCache.set(path, entry); }
+  return entry.url;
+}
+
+function renderAvatarInitials(element, profile, sizePx) {
+  avatarRenderTokens.set(element, ++avatarRenderCounter);
+  element.replaceChildren();
+  element.style.width = sizePx + 'px';
+  element.style.height = sizePx + 'px';
+  element.style.flexBasis = sizePx + 'px';
+  element.textContent = getProfileInitials(profile);
+  element.classList.remove('has-photo');
+  element.setAttribute('aria-label', 'Choose profile photo');
+}
+
+function renderAvatar(element, profile, sizePx) {
+  var size = Number(sizePx) || 72;
+  renderAvatarInitials(element, profile, size);
+  var token = avatarRenderTokens.get(element);
+  var path = profile && typeof profile.avatar_path === 'string' ? profile.avatar_path : '';
+  var userId = profile && profile.user_id;
+  if (!path || !userId || path.indexOf(userId + '/') !== 0) { return; }
+
+  async function setImage(refresh) {
+    try {
+      var url = await getAvatarUrl(path, refresh);
+      if (avatarRenderTokens.get(element) !== token) { return; }
+      var image = document.createElement('img');
+      image.alt = 'Profile photo';
+      image.width = size;
+      image.height = size;
+      image.style.width = size + 'px';
+      image.style.height = size + 'px';
+      image.style.objectFit = 'cover';
+      image.loading = 'lazy';
+      image.referrerPolicy = 'no-referrer';
+      image.addEventListener('error', function () {
+        if (avatarRenderTokens.get(element) !== token) { return; }
+        if (!refresh) {
+          setImage(true);
+        } else {
+          renderAvatarInitials(element, profile, size);
+        }
+      }, { once: true });
+      image.src = url;
+      element.replaceChildren(image);
+      element.classList.add('has-photo');
+    } catch (error) {
+      if (avatarRenderTokens.get(element) === token) {
+        renderAvatarInitials(element, profile, size);
+      }
+    }
+  }
+  setImage(false);
+}
+
+function updateProfilePhotoControls() {
+  var hasProfile = Boolean(currentUser && currentProfile &&
+    currentProfile.user_id === currentUser.id);
+  var hasPhoto = Boolean(hasProfile && currentProfile.avatar_path);
+  var disabled = !hasProfile || profilePhotoBusy;
+  document.getElementById('profilePhotoChange').textContent = hasPhoto ? 'Change photo' : 'Add photo';
+  document.getElementById('profilePhotoChange').disabled = disabled;
+  document.getElementById('profileAvatar').disabled = disabled;
+  document.getElementById('profileAvatar').setAttribute('aria-label',
+    hasPhoto ? 'Change profile photo' : 'Add profile photo');
+  document.getElementById('profilePhotoRemove').hidden = !hasPhoto;
+  document.getElementById('profilePhotoRemove').disabled = disabled;
+  document.getElementById('profilePhotoRemove').textContent =
+    profilePhotoRemoveConfirm ? 'Tap again to confirm' : 'Remove photo';
+  document.getElementById('profilePhotoRowHint').hidden = hasProfile;
+}
+
+function setProfilePhotoNotice(text, isError) {
+  var notice = document.getElementById('profilePhotoNotice');
+  if (profilePhotoNoticeTimer) { clearTimeout(profilePhotoNoticeTimer); }
+  notice.textContent = text;
+  notice.hidden = !text;
+  notice.classList.toggle('is-error', Boolean(isError));
+  if (text && text !== 'Uploading...' && text !== 'Removing...') {
+    profilePhotoNoticeTimer = setTimeout(function () {
+      notice.textContent = '';
+      notice.hidden = true;
+      profilePhotoNoticeTimer = null;
+    }, 2000);
+  }
+}
+
+function rememberProfileCropUrl(url) {
+  profileCropObjectUrls.push(url);
+  return url;
+}
+
+function loadProfilePhotoImage(url) {
+  return new Promise(function (resolve, reject) {
+    var image = new Image();
+    image.onload = function () { resolve(image); };
+    image.onerror = function () { reject(new Error('photo-decode-failed')); };
+    image.src = url;
+  });
+}
+
+function canvasToBlob(canvas, type, quality) {
+  return new Promise(function (resolve) {
+    canvas.toBlob(resolve, type, quality);
+  });
+}
+
+async function decodeProfilePhoto(file) {
+  if (typeof createImageBitmap === 'function') {
+    var bitmap = null;
+    try {
+      bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      var normalized = document.createElement('canvas');
+      normalized.width = bitmap.width;
+      normalized.height = bitmap.height;
+      normalized.getContext('2d').drawImage(bitmap, 0, 0);
+      var preview = await canvasToBlob(normalized, 'image/png');
+      if (!preview) { throw new Error('photo-decode-failed'); }
+      var previewUrl = rememberProfileCropUrl(URL.createObjectURL(preview));
+      return await loadProfilePhotoImage(previewUrl);
+    } catch (error) {
+      var fallbackUrl = rememberProfileCropUrl(URL.createObjectURL(file));
+      return loadProfilePhotoImage(fallbackUrl);
+    } finally {
+      if (bitmap && typeof bitmap.close === 'function') { bitmap.close(); }
+    }
+  }
+  var fallbackUrl = rememberProfileCropUrl(URL.createObjectURL(file));
+  return loadProfilePhotoImage(fallbackUrl);
+}
+
+function positionProfileCropImage() {
+  var image = document.getElementById('profileCropImage');
+  var area = document.getElementById('profileCropArea');
+  var side = area.clientWidth;
+  var width = profileCropImageSize.width * profileCropScale * profileCropZoom;
+  var height = profileCropImageSize.height * profileCropScale * profileCropZoom;
+  profileCropX = Math.min(0, Math.max(side - width, profileCropX));
+  profileCropY = Math.min(0, Math.max(side - height, profileCropY));
+  image.style.width = width + 'px';
+  image.style.height = height + 'px';
+  image.style.left = profileCropX + 'px';
+  image.style.top = profileCropY + 'px';
+}
+
+function closeProfileCrop() {
+  var modal = document.getElementById('profileCropModal');
+  if (modal.hidden) { return; }
+  modal.hidden = true;
+  document.getElementById('profileCropImage').removeAttribute('src');
+  document.getElementById('profileCropError').textContent = '';
+  document.getElementById('profileCropError').hidden = true;
+  profileCropObjectUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+  profileCropObjectUrls = [];
+  document.body.style.overflow = profileCropPreviousBodyOverflow;
+  document.getElementById('mainContent').style.overflowY = profileCropPreviousMainOverflow;
+  if (profileCropPreviousFocus && profileCropPreviousFocus.isConnected &&
+      !profileCropPreviousFocus.disabled) {
+    profileCropPreviousFocus.focus();
+  }
+  profileCropPreviousFocus = null;
+}
+
+async function openProfileCrop(file) {
+  var userId = currentUser && currentUser.id;
+  if (!userId) { return; }
+  var image;
+  try {
+    image = await decodeProfilePhoto(file);
+  } catch (error) {
+    profileCropObjectUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+    profileCropObjectUrls = [];
+    if (currentUser && currentUser.id === userId) {
+      setProfilePhotoNotice("That image couldn't be read. Please try another.", true);
+    }
+    return;
+  }
+  if (!currentUser || currentUser.id !== userId) {
+    profileCropObjectUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+    profileCropObjectUrls = [];
+    return;
+  }
+  profileCropPreviousFocus = document.activeElement;
+  profileCropImageSize = { width: image.naturalWidth, height: image.naturalHeight };
+  var modal = document.getElementById('profileCropModal');
+  profileCropPreviousBodyOverflow = document.body.style.overflow;
+  profileCropPreviousMainOverflow = document.getElementById('mainContent').style.overflowY;
+  document.body.style.overflow = 'hidden';
+  document.getElementById('mainContent').style.overflowY = 'hidden';
+  modal.hidden = false;
+  var area = document.getElementById('profileCropArea');
+  profileCropScale = Math.max(area.clientWidth / image.naturalWidth,
+    area.clientHeight / image.naturalHeight);
+  profileCropZoom = 1;
+  profileCropX = (area.clientWidth - image.naturalWidth * profileCropScale) / 2;
+  profileCropY = (area.clientHeight - image.naturalHeight * profileCropScale) / 2;
+  document.getElementById('profileCropZoom').value = '1';
+  document.getElementById('profileCropImage').src = image.src;
+  positionProfileCropImage();
+  document.getElementById('profileCropZoom').focus();
+}
+
+async function createCroppedProfilePhoto() {
+  var area = document.getElementById('profileCropArea');
+  var side = area.clientWidth;
+  var sourceScale = profileCropScale * profileCropZoom;
+  var sourceSide = side / sourceScale;
+  var canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  var context = canvas.getContext('2d');
+  context.drawImage(document.getElementById('profileCropImage'),
+    -profileCropX / sourceScale, -profileCropY / sourceScale,
+    sourceSide, sourceSide, 0, 0, 256, 256);
+  var qualities = [0.85, 0.75, 0.65, 0.6];
+  for (var index = 0; index < qualities.length; index += 1) {
+    var blob = await canvasToBlob(canvas, 'image/jpeg', qualities[index]);
+    if (blob && blob.size <= 400 * 1024) { return blob; }
+  }
+  throw new Error('photo-encode-failed');
+}
+
+async function uploadProfilePhoto(blob) {
+  var user = currentUser;
+  if (!user || !currentProfile || currentProfile.user_id !== user.id) {
+    profilePhotoBusy = false;
+    updateProfilePhotoControls();
+    return;
+  }
+  var oldPath = currentProfile.avatar_path;
+  var path = user.id + '/' + Date.now() + '.jpg';
+  try {
+    var upload = await supabaseClient.storage.from('avatars').upload(path, blob, {
+      contentType: 'image/jpeg',
+      upsert: false,
+      cacheControl: '3600'
+    });
+    if (!currentUser || currentUser.id !== user.id) {
+      try { await supabaseClient.storage.from('avatars').remove([path]); } catch (error) {}
+      return;
+    }
+    if (upload.error) { throw new Error('avatar-upload-failed'); }
+    var update = await supabaseClient.from('profiles')
+      .update({ avatar_path: path }).eq('user_id', user.id).select('user_id').maybeSingle();
+    if (!currentUser || currentUser.id !== user.id) { return; }
+    if (update.error || !update.data) {
+      try { await supabaseClient.storage.from('avatars').remove([path]); } catch (error) {}
+      throw new Error('avatar-profile-update-failed');
+    }
+    currentProfile.avatar_path = path;
+    if (oldPath && oldPath !== path) {
+      avatarUrlCache.delete(oldPath);
+      try { await supabaseClient.storage.from('avatars').remove([oldPath]); } catch (error) {}
+    }
+    renderAvatar(document.getElementById('profileAvatar'), currentProfile, 72);
+    setProfilePhotoNotice('Photo updated', false);
+  } catch (error) {
+    if (currentUser && currentUser.id === user.id) {
+      setProfilePhotoNotice('Could not update your photo. Please try again.', true);
+    }
+  } finally {
+    profilePhotoBusy = false;
+    updateProfilePhotoControls();
+  }
+}
+
+async function removeProfilePhoto() {
+  if (!currentUser || !currentProfile || currentProfile.user_id !== currentUser.id ||
+      !currentProfile.avatar_path || profilePhotoBusy) { return; }
+  var userId = currentUser.id;
+  var path = currentProfile.avatar_path;
+  profilePhotoBusy = true;
+  profilePhotoRemoveConfirm = false;
+  setProfilePhotoNotice('Removing...', false);
+  updateProfilePhotoControls();
+  try {
+    var removal = await supabaseClient.storage.from('avatars').remove([path]);
+    if (!currentUser || currentUser.id !== userId) { return; }
+    if (removal.error) { throw new Error('avatar-remove-failed'); }
+    var update = await supabaseClient.from('profiles')
+      .update({ avatar_path: null }).eq('user_id', userId).select('user_id').maybeSingle();
+    if (!currentUser || currentUser.id !== userId) { return; }
+    if (update.error || !update.data) { throw new Error('avatar-profile-update-failed'); }
+    currentProfile.avatar_path = null;
+    avatarUrlCache.delete(path);
+    renderAvatar(document.getElementById('profileAvatar'), currentProfile, 72);
+    setProfilePhotoNotice('Photo removed', false);
+  } catch (error) {
+    if (currentUser && currentUser.id === userId) {
+      setProfilePhotoNotice('Could not remove your photo. Please try again.', true);
+    }
+  } finally {
+    profilePhotoBusy = false;
+    updateProfilePhotoControls();
+  }
+}
+
+function clearAvatarResources() {
+  avatarCacheGeneration += 1;
+  avatarUrlCache.clear();
+  if (!document.getElementById('profileCropModal').hidden) { closeProfileCrop(); }
+  profileCropObjectUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+  profileCropObjectUrls = [];
 }
 
 function syncProfileUnitButtons(container, value, dataName) {
@@ -610,6 +957,8 @@ function populateProfileForm(profile) {
   syncProfileWeightUnit();
   updateProfileUsernameFeedback();
   updateProfileValidation();
+  renderAvatar(document.getElementById('profileAvatar'), currentProfile, 72);
+  updateProfilePhotoControls();
   updateProfileWeights();
 }
 
@@ -633,7 +982,7 @@ async function loadProfilePage(userId) {
   try {
     var results = await Promise.all([
       supabaseClient.from('profiles')
-        .select('user_id, display_name, username, date_of_birth, height_cm, gender, goal, experience')
+        .select('user_id, display_name, username, date_of_birth, height_cm, gender, goal, experience, avatar_path')
         .eq('user_id', userId).maybeSingle(),
       supabaseClient.from('body_weights')
         .select('id, entry_date, weight_kg')
@@ -675,6 +1024,7 @@ function resetProfileState() {
   if (profileUsernameTimer) { clearTimeout(profileUsernameTimer); }
   if (profileDeleteConfirmTimer) { clearTimeout(profileDeleteConfirmTimer); }
   if (profileSaveNoticeTimer) { clearTimeout(profileSaveNoticeTimer); }
+  if (profilePhotoNoticeTimer) { clearTimeout(profilePhotoNoticeTimer); }
   profileDeleteConfirmId = null;
   profileBackendUsernameError = '';
   profileBackendDobError = '';
@@ -694,6 +1044,16 @@ function resetProfileState() {
   profileHeightTouched = false;
   document.getElementById('profileWeightInput').value = '';
   document.getElementById('profileWeightDate').value = '';
+  if (profilePhotoRemoveTimer) { clearTimeout(profilePhotoRemoveTimer); }
+  profilePhotoRemoveTimer = null;
+  profilePhotoRemoveConfirm = false;
+  profilePhotoBusy = false;
+  profilePhotoNoticeTimer = null;
+  setProfilePhotoNotice('', false);
+  renderAvatarInitials(document.getElementById('profileAvatar'), {
+    display_name: '', username: '', user_id: currentUser ? currentUser.id : null
+  }, 72);
+  updateProfilePhotoControls();
   document.getElementById('profileWeightList').replaceChildren();
   document.getElementById('profileWeightLatest').replaceChildren();
   ['profileDisplayError', 'profileUsernameError', 'profileDobError', 'profileHeightError',
@@ -820,7 +1180,9 @@ async function saveProfile() {
       height_cm: payload.height_cm,
       gender: payload.gender,
       goal: payload.goal,
-      experience: payload.experience
+      experience: payload.experience,
+      avatar_path: currentProfile && currentProfile.user_id === payload.user_id
+        ? currentProfile.avatar_path || null : null
     };
     profileHeightCanonicalCm = payload.height_cm;
     profileHeightTouched = false;
@@ -837,6 +1199,8 @@ async function saveProfile() {
     }, 2000);
     updateProfileUsernameFeedback();
     updateProfilePreview();
+    renderAvatar(document.getElementById('profileAvatar'), currentProfile, 72);
+    updateProfilePhotoControls();
   } catch (error) {
     setProfileError('profileFormError', 'Could not save your profile. Please try again.');
   } finally {
@@ -922,6 +1286,142 @@ document.getElementById('profileRetry').addEventListener('click', function () {
   if (!currentUser) { return; }
   profileLoadedForUser = null;
   renderProfile(currentUser);
+});
+
+function openProfilePhotoPicker() {
+  if (!currentUser || !currentProfile || currentProfile.user_id !== currentUser.id || profilePhotoBusy) {
+    return;
+  }
+  document.getElementById('profilePhotoInput').click();
+}
+
+document.getElementById('profileAvatar').addEventListener('click', openProfilePhotoPicker);
+document.getElementById('profilePhotoChange').addEventListener('click', openProfilePhotoPicker);
+document.getElementById('profilePhotoInput').addEventListener('change', function () {
+  var file = this.files && this.files[0];
+  this.value = '';
+  if (!file) { return; }
+  if (['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) === -1 ||
+      file.size > 10 * 1024 * 1024) {
+    setProfilePhotoNotice('Please choose a JPG, PNG or WebP image under 10 MB.', true);
+    return;
+  }
+  setProfilePhotoNotice('', false);
+  openProfileCrop(file);
+});
+
+document.getElementById('profilePhotoRemove').addEventListener('click', function () {
+  if (!currentProfile || !currentProfile.avatar_path || profilePhotoBusy) { return; }
+  if (!profilePhotoRemoveConfirm) {
+    profilePhotoRemoveConfirm = true;
+    updateProfilePhotoControls();
+    if (profilePhotoRemoveTimer) { clearTimeout(profilePhotoRemoveTimer); }
+    profilePhotoRemoveTimer = setTimeout(function () {
+      profilePhotoRemoveConfirm = false;
+      profilePhotoRemoveTimer = null;
+      updateProfilePhotoControls();
+    }, 3000);
+    return;
+  }
+  if (profilePhotoRemoveTimer) { clearTimeout(profilePhotoRemoveTimer); }
+  profilePhotoRemoveTimer = null;
+  removeProfilePhoto();
+});
+
+document.getElementById('profileCropCancel').addEventListener('click', closeProfileCrop);
+document.getElementById('profileCropModal').addEventListener('click', function (event) {
+  if (event.target === this) { closeProfileCrop(); }
+});
+document.getElementById('profileCropZoom').addEventListener('input', function () {
+  var area = document.getElementById('profileCropArea');
+  var side = area.clientWidth;
+  var oldWidth = profileCropImageSize.width * profileCropScale * profileCropZoom;
+  var oldHeight = profileCropImageSize.height * profileCropScale * profileCropZoom;
+  var centerX = (side / 2 - profileCropX) / oldWidth;
+  var centerY = (side / 2 - profileCropY) / oldHeight;
+  profileCropZoom = Number(this.value);
+  var newWidth = profileCropImageSize.width * profileCropScale * profileCropZoom;
+  var newHeight = profileCropImageSize.height * profileCropScale * profileCropZoom;
+  profileCropX = side / 2 - centerX * newWidth;
+  profileCropY = side / 2 - centerY * newHeight;
+  positionProfileCropImage();
+});
+window.addEventListener('resize', function () {
+  if (document.getElementById('profileCropModal').hidden || !profileCropImageSize.width) { return; }
+  var area = document.getElementById('profileCropArea');
+  profileCropScale = Math.max(area.clientWidth / profileCropImageSize.width,
+    area.clientHeight / profileCropImageSize.height);
+  profileCropX = (area.clientWidth -
+    profileCropImageSize.width * profileCropScale * profileCropZoom) / 2;
+  profileCropY = (area.clientHeight -
+    profileCropImageSize.height * profileCropScale * profileCropZoom) / 2;
+  positionProfileCropImage();
+});
+document.getElementById('profileCropArea').addEventListener('pointerdown', function (event) {
+  if (event.button !== undefined && event.button !== 0) { return; }
+  profileCropPointer = {
+    id: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    cropX: profileCropX,
+    cropY: profileCropY
+  };
+  this.setPointerCapture(event.pointerId);
+});
+document.getElementById('profileCropArea').addEventListener('pointermove', function (event) {
+  if (!profileCropPointer || profileCropPointer.id !== event.pointerId) { return; }
+  profileCropX = profileCropPointer.cropX + event.clientX - profileCropPointer.startX;
+  profileCropY = profileCropPointer.cropY + event.clientY - profileCropPointer.startY;
+  positionProfileCropImage();
+});
+document.getElementById('profileCropArea').addEventListener('pointerup', function (event) {
+  if (profileCropPointer && profileCropPointer.id === event.pointerId) { profileCropPointer = null; }
+});
+document.getElementById('profileCropArea').addEventListener('pointercancel', function () {
+  profileCropPointer = null;
+});
+document.getElementById('profileCropUse').addEventListener('click', async function () {
+  var useButton = this;
+  var cancelButton = document.getElementById('profileCropCancel');
+  useButton.disabled = true;
+  cancelButton.disabled = true;
+  document.getElementById('profileCropError').textContent = '';
+  document.getElementById('profileCropError').hidden = true;
+  try {
+    var blob = await createCroppedProfilePhoto();
+    closeProfileCrop();
+    profilePhotoBusy = true;
+    setProfilePhotoNotice('Uploading...', false);
+    updateProfilePhotoControls();
+    await uploadProfilePhoto(blob);
+  } catch (error) {
+    useButton.disabled = false;
+    cancelButton.disabled = false;
+    var cropError = document.getElementById('profileCropError');
+    cropError.textContent = 'Could not update your photo. Please try again.';
+    cropError.hidden = false;
+  }
+});
+
+document.addEventListener('keydown', function (event) {
+  var modal = document.getElementById('profileCropModal');
+  if (modal.hidden) { return; }
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeProfileCrop();
+    return;
+  }
+  if (event.key !== 'Tab') { return; }
+  var focusable = modal.querySelectorAll('button:not([disabled]), input:not([disabled])');
+  var first = focusable[0];
+  var last = focusable[focusable.length - 1];
+  if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+    event.preventDefault();
+    first.focus();
+  }
 });
 
 document.getElementById('profileDisplayName').addEventListener('input', function () {
@@ -1223,6 +1723,25 @@ document.getElementById('settingsDeleteConfirm').addEventListener('click', async
   if (verification.error) {
     accountDeletionInProgress = false;
     message.textContent = "That password isn't correct.";
+    message.hidden = false;
+    setAccountDeleteBusy(false);
+    return;
+  }
+
+  var avatarUserId = currentUser.id;
+  try {
+    var avatarListing = await supabaseClient.storage.from('avatars').list(avatarUserId, { limit: 1000 });
+    if (avatarListing.error) { throw new Error('avatar-list-failed'); }
+    var avatarPaths = (avatarListing.data || []).map(function (file) {
+      return avatarUserId + '/' + file.name;
+    });
+    if (avatarPaths.length) {
+      var avatarRemoval = await supabaseClient.storage.from('avatars').remove(avatarPaths);
+      if (avatarRemoval.error) { throw new Error('avatar-cleanup-failed'); }
+    }
+  } catch (error) {
+    accountDeletionInProgress = false;
+    message.textContent = 'Could not delete your photo. Please try again.';
     message.hidden = false;
     setAccountDeleteBusy(false);
     return;
@@ -1991,7 +2510,7 @@ async function initializeSignedInProfile(user, session) {
 
   try {
     var profileResult = await supabaseClient.from('profiles')
-      .select('user_id, display_name, username, date_of_birth, height_cm, gender, goal, experience')
+      .select('user_id, display_name, username, date_of_birth, height_cm, gender, goal, experience, avatar_path')
       .eq('user_id', user.id).maybeSingle();
     if (!currentUser || currentUser.id !== user.id) { return; }
     if (profileResult.error) {
@@ -2036,7 +2555,8 @@ async function initializeSignedInProfile(user, session) {
       height_cm: null,
       gender: null,
       goal: null,
-      experience: null
+      experience: null,
+      avatar_path: null
     };
     updateLoadedProfile(user.id);
   } catch (error) {
@@ -2053,11 +2573,23 @@ async function initializeSignedInProfile(user, session) {
 // Called whenever the session changes (login, logout, page reload).
 // This is the single place that reacts to auth state.
 function handleAuthChange(user, authEvent) {
-  if (!user) { profileBootstrapSessionKey = null; }
+  var previousUserId = currentUser && currentUser.id;
+  if (!user) {
+    profileBootstrapSessionKey = null;
+    clearAvatarResources();
+  } else if (previousUserId && previousUserId !== user.id) {
+    clearAvatarResources();
+  }
   if (!user || !currentUser || currentUser.id !== user.id) {
     resetProfileState();
   }
   currentUser = user;
+  if (!user || !currentProfile || currentProfile.user_id !== user.id) {
+    renderAvatarInitials(document.getElementById('profileAvatar'), {
+      display_name: '', username: '', user_id: user ? user.id : null
+    }, 72);
+    updateProfilePhotoControls();
+  }
   updateTopBar(user);
 
   if (user) {

@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://ntxqwojhsaxubquhdfzi.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+    content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://ntxqwojhsaxubquhdfzi.supabase.co; font-src 'self'; connect-src 'self' https://ntxqwojhsaxubquhdfzi.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>KRAFEXA - Fitness Tracker</title>
   <link rel="stylesheet" href="style.css" />
@@ -767,7 +767,17 @@
 
             <div id="profileContent" hidden>
               <section class="log-card profile-header-card" aria-label="Profile preview">
-                <div class="profile-avatar" id="profileAvatar" aria-hidden="true"></div>
+                <div class="profile-photo-controls">
+                  <button type="button" class="profile-avatar" id="profileAvatar" aria-label="Choose profile photo"></button>
+                  <input class="profile-sr-only" type="file" id="profilePhotoInput"
+                    accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-hidden="true" />
+                  <div class="profile-photo-actions">
+                    <button type="button" class="profile-photo-button" id="profilePhotoChange">Add photo</button>
+                    <button type="button" class="profile-photo-button profile-photo-remove" id="profilePhotoRemove" hidden>Remove photo</button>
+                  </div>
+                  <p class="profile-helper" id="profilePhotoRowHint">Save your name and username first.</p>
+                  <p class="profile-photo-notice" id="profilePhotoNotice" role="status" aria-live="polite" hidden></p>
+                </div>
                 <div class="profile-identity">
                   <strong id="profileDisplayPreview"></strong>
                   <span id="profileUsernamePreview"></span>
@@ -1004,6 +1014,18 @@
                   </div>
                 </details>
                 <details class="log-card help-question">
+                  <summary>How do I add a profile photo?</summary>
+                  <div class="help-answer">
+                    <p>Open My profile from the Profile menu, choose Add photo, move and zoom the picture, and press Use photo. Photos are resized and stored privately.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
+                  <summary>Who can see my profile?</summary>
+                  <div class="help-answer">
+                    <p>Only you. Your profile details and photo are private.</p>
+                  </div>
+                </details>
+                <details class="log-card help-question">
                   <summary>Can I download my data?</summary>
                   <div class="help-answer">
                     <p>Yes. Settings has CSV and JSON export.</p>
@@ -1055,14 +1077,15 @@
               <p><span data-policy-app-name>KRAFEXA</span> is a workout logging app run by an individual developer in India. Contact: <a data-policy-contact href="mailto:krafexa.fitnesstracker@gmail.com">krafexa.fitnesstracker@gmail.com</a>.</p>
 
               <h2>What we collect</h2>
-              <p>We collect your email address and the workouts you log, including dates, exercise names, categories, sets, reps, weights, times, distances and units. Your password is stored only as a secure hash by our login provider, so we can't read it.</p>
+              <p>We collect your email address and the workouts you log, including dates, exercise names, categories, sets, reps, weights, times, distances and units. Your password is stored only as a secure hash by our login provider, so we can't read it. We also collect optional profile details you choose to add (display name, username, date of birth, height, gender, fitness goal, experience level, body weight entries and a profile photo).</p>
               <p>Technical data: your login session and unit preference are stored in your browser's local storage, and our providers may log your IP address and browser details when you use the service.</p>
 
               <h2>Why we use it</h2>
               <p>We use this information to create and secure your account, store and show your workouts, and send account emails such as email confirmation and password reset messages. We don't sell your data. We don't currently run ads or analytics. If that changes, we'll update this page first and ask for consent where the law requires it.</p>
 
               <h2>Who processes it</h2>
-              <p>Supabase provides the database and login, Brevo sends account emails, GitHub Pages hosts the website, and jsDelivr delivers a script library and receives your IP address when your browser loads it. Data may be processed on servers outside India.</p>
+              <p>Supabase provides the database, login, and storage for profile photos, Brevo sends account emails, GitHub Pages hosts the website, and jsDelivr delivers a script library and receives your IP address when your browser loads it. Data may be processed on servers outside India.</p>
+              <p>Profile details and photos are visible only to you.</p>
 
               <h2>How long we keep it</h2>
               <p>You can delete your account any time in Settings. This permanently removes your account and your workouts from our database. Copies in provider backups may remain for a limited time.</p>
@@ -1178,6 +1201,26 @@
     </nav>
 
   </div><!-- /appScreen -->
+
+  <div class="profile-crop-backdrop" id="profileCropModal" hidden role="dialog" aria-modal="true"
+    aria-labelledby="profileCropTitle">
+    <section class="profile-crop-dialog">
+      <h2 id="profileCropTitle">Crop profile photo</h2>
+      <p class="profile-crop-instructions" id="profileCropInstructions">Drag to move the photo. Use the slider to zoom.</p>
+      <div class="profile-crop-area" id="profileCropArea">
+        <img id="profileCropImage" alt="Photo crop preview" draggable="false" />
+        <div class="profile-crop-mask" aria-hidden="true"></div>
+      </div>
+      <label class="profile-crop-zoom-label" for="profileCropZoom">Zoom</label>
+      <input type="range" id="profileCropZoom" min="1" max="4" step="0.01" value="1"
+        aria-describedby="profileCropInstructions" />
+      <p class="profile-photo-error" id="profileCropError" role="alert" hidden></p>
+      <div class="profile-crop-actions">
+        <button type="button" class="settings-secondary-btn" id="profileCropCancel">Cancel</button>
+        <button type="button" class="settings-primary-btn" id="profileCropUse">Use photo</button>
+      </div>
+    </section>
+  </div>
 
   <!-- ===================== AUTH POPUP ===================== -->
   <!--
