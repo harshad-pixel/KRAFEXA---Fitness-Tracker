@@ -3662,6 +3662,12 @@ select:focus {
   text-decoration: underline;
 }
 
+.settings-policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
 .settings-about-note {
   margin-top: 0.75rem;
   color: #718096;
@@ -3808,6 +3814,28 @@ select:focus {
   color: #718096;
   font-size: 0.85rem;
   text-align: center;
+}
+
+.home-legal-links,
+.home-legal-footer {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-top: 0.45rem;
+  color: #718096;
+  font-size: 0.78rem;
+}
+
+.home-legal-links a,
+.home-legal-footer a {
+  color: #2b6cb0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.home-legal-footer {
+  margin-top: 1rem;
 }
 
 .home-greeting {
@@ -4333,6 +4361,103 @@ select:focus {
   text-align: center;
 }
 
+.help-footer a {
+  color: #2b6cb0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.policy-layout {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+  max-width: 48rem;
+  margin: 0 auto;
+}
+
+.policy-header h1 {
+  margin-bottom: 0.3rem;
+}
+
+.policy-header p {
+  color: #718096;
+  font-size: 0.88rem;
+}
+
+.policy-card {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 1.6rem);
+}
+
+.policy-card h2 {
+  margin-top: 0.55rem;
+  color: #2d3748;
+  font-size: 1rem;
+}
+
+.policy-card h2:first-child {
+  margin-top: 0;
+}
+
+.policy-card p,
+.policy-card li {
+  color: #4a5568;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.policy-card a,
+.policy-back-link {
+  color: #2b6cb0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.policy-back-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 44px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.auth-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0.1rem 0 1rem;
+}
+
+.auth-consent[hidden] {
+  display: none;
+}
+
+.auth-consent input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0.15rem 0 0;
+  accent-color: #3182ce;
+}
+
+.auth-consent label {
+  color: #4a5568;
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.auth-consent a {
+  color: #2b6cb0;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 @media (max-width: 899px) {
   .help-layout {
     gap: 0.85rem;
@@ -4354,6 +4479,10 @@ select:focus {
   .help-no-results {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .policy-layout {
+    gap: 0.8rem;
   }
 }
 

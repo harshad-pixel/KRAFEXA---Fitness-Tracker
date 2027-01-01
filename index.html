@@ -22,7 +22,7 @@
         <a href="#home" class="app-name">KRAFEXA</a>
         <nav class="topbar-nav">
           <a href="#home" class="topbar-link">Home</a>
-          <a href="#log" class="topbar-link">Workouts</a>
+          <a href="#today" class="topbar-link">Workouts</a>
           <a href="#progress" class="topbar-link">Progress</a>
           <a href="#help" class="topbar-link">Help</a>
         </nav>
@@ -42,7 +42,7 @@
       <!-- Mobile dropdown menu panel (hidden on desktop and when closed) -->
       <nav id="mobileMenu" class="mobile-menu" aria-label="Secondary navigation" hidden>
         <a href="#home" class="mobile-menu-link">Home</a>
-        <a href="#log" class="mobile-menu-link">Workouts</a>
+        <a href="#today" class="mobile-menu-link">Workouts</a>
         <a href="#progress" class="mobile-menu-link">Progress</a>
         <a href="#help" class="mobile-menu-link">Help</a>
       </nav>
@@ -385,7 +385,10 @@
                 <p>Exercise library, weekly planners, muscle guide.</p>
               </article>
             </div>
-            <p class="home-public-footer">Free to use. Your data stays yours.</p>
+            <p class="home-public-footer">
+              Free to use. Your data stays yours.
+              <span class="home-legal-links"><a href="#privacy">Privacy Policy</a><a href="#terms">Terms of Use</a></span>
+            </p>
           </div>
 
           <div class="home-private-view" id="homeLoggedIn" hidden>
@@ -498,6 +501,7 @@
                 <a href="#exercises" class="home-quick-link">Exercises</a>
               </nav>
             </div>
+            <p class="home-legal-footer"><a href="#privacy">Privacy Policy</a><a href="#terms">Terms of Use</a></p>
           </div>
         </section>
 
@@ -693,10 +697,14 @@
               <p class="settings-app-name">KRAFEXA</p>
               <p class="settings-muted">Version 1.0</p>
               <a class="settings-link" href="#exercises">Exercise illustration note</a>
+              <div class="settings-policy-links">
+                <a class="settings-link" href="#privacy">Privacy Policy</a>
+                <a class="settings-link" href="#terms">Terms of Use</a>
+              </div>
               <p class="settings-about-note">Exercise illustrations are AI-generated and may contain small inaccuracies. Check your form against a qualified source.</p>
             </section>
 
-            <p class="settings-coming-soon">Account deletion, privacy policy and terms are coming soon.</p>
+            <p class="settings-coming-soon">Account deletion is coming soon.</p>
           </div>
         </section>
 
@@ -842,7 +850,87 @@
               <a class="help-contact-link" id="helpContactLink" hidden></a>
             </section>
 
-            <p class="help-footer">General information only, not medical advice. A full privacy policy is coming soon.</p>
+            <p class="help-footer">General information only, not medical advice. Read our <a href="#privacy">Privacy Policy</a> and <a href="#terms">Terms of Use</a>.</p>
+          </div>
+        </section>
+
+        <section id="page-privacy" class="page" data-page="privacy" hidden>
+          <div class="policy-layout">
+            <header class="policy-header">
+              <h1>Privacy Policy</h1>
+              <p>Last updated: 1 January 2027</p>
+            </header>
+            <article class="log-card policy-card">
+              <h2>Who we are</h2>
+              <p><span data-policy-app-name>KRAFEXA</span> is a workout logging app run by an individual developer in India. Contact: <a data-policy-contact href="mailto:krafexa.fitnesstracker@gmail.com">krafexa.fitnesstracker@gmail.com</a>.</p>
+
+              <h2>What we collect</h2>
+              <p>We collect your email address and the workouts you log, including dates, exercise names, categories, sets, reps, weights, times, distances and units. Your password is stored only as a secure hash by our login provider, so we can't read it.</p>
+              <p>Technical data: your login session and unit preference are stored in your browser's local storage, and our providers may log your IP address and browser details when you use the service.</p>
+
+              <h2>Why we use it</h2>
+              <p>We use this information to create and secure your account, store and show your workouts, and send account emails such as email confirmation and password reset messages. We don't sell your data. We don't currently run ads or analytics. If that changes, we'll update this page first and ask for consent where the law requires it.</p>
+
+              <h2>Who processes it</h2>
+              <p>Supabase provides the database and login, Brevo sends account emails, GitHub Pages hosts the website, and jsDelivr delivers a script library and receives your IP address when your browser loads it. Data may be processed on servers outside India.</p>
+
+              <h2>How long we keep it</h2>
+              <p>We keep your data until you delete your account. Account deletion is coming soon. Until then, email us to request it.</p>
+
+              <h2>Your rights</h2>
+              <p>You can view and edit your workouts in the app, and export them as CSV or JSON in Settings. You can ask us to correct or delete your data, and to tell you what we hold. Contact <a data-policy-contact href="mailto:krafexa.fitnesstracker@gmail.com">krafexa.fitnesstracker@gmail.com</a> to do this.</p>
+
+              <h2>Security</h2>
+              <p>Connections use HTTPS, passwords are hashed, and each account's workouts are protected so that only that account can read them. No system is completely secure.</p>
+
+              <h2>Age</h2>
+              <p>You must be at least 18 to create an account.</p>
+
+              <h2>Changes</h2>
+              <p>We'll update the date above when this policy changes.</p>
+            </article>
+            <a class="policy-back-link" href="#home">Back</a>
+          </div>
+        </section>
+
+        <section id="page-terms" class="page" data-page="terms" hidden>
+          <div class="policy-layout">
+            <header class="policy-header">
+              <h1>Terms of Use</h1>
+              <p>Last updated: 1 January 2027</p>
+            </header>
+            <article class="log-card policy-card">
+              <h2>Using the app</h2>
+              <p>By creating an account or using <span data-policy-app-name>KRAFEXA</span> you agree to these terms and the <a href="#privacy">Privacy Policy</a>. If you don't agree, please don't use it.</p>
+
+              <h2>Your account</h2>
+              <p>You're responsible for your password and for what happens in your account. Tell us if you think it has been accessed by someone else. You must be at least 18.</p>
+
+              <h2>Acceptable use</h2>
+              <p>Don't try to break, overload, scrape or get around the security of the service, don't access other people's data, and don't use it for anything unlawful.</p>
+
+              <h2>Health and safety</h2>
+              <p>The app and its exercise content are general information and not medical advice. The exercise illustrations are AI-generated and may contain small inaccuracies. Check your form against a qualified source, talk to a doctor or coach before starting a new programme, and stop if something hurts. You exercise at your own risk.</p>
+
+              <h2>Your data</h2>
+              <p>Your workout data belongs to you. You let us store and display it to you so that the app can work.</p>
+
+              <h2>Availability and changes</h2>
+              <p>The app is provided as is and may change, be interrupted or be discontinued. We may update these terms, and will change the date above when we do.</p>
+
+              <h2>Ending your account</h2>
+              <p>You can stop using the app any time. We may suspend accounts that break these terms.</p>
+
+              <h2>Liability</h2>
+              <p>To the extent the law allows, we aren't liable for indirect losses or for injury resulting from your use of the exercise content.</p>
+
+              <h2>Governing law</h2>
+              <p>The laws of India apply.</p>
+
+              <h2>Contact</h2>
+              <p>Contact <a data-policy-contact href="mailto:krafexa.fitnesstracker@gmail.com">krafexa.fitnesstracker@gmail.com</a>.</p>
+            </article>
+            <a class="policy-back-link" href="#home">Back</a>
           </div>
         </section>
 
@@ -941,6 +1029,11 @@
           <button type="button" class="auth-pw-toggle" id="authPwToggle" aria-label="Show password">Show</button>
         </div>
         <button type="button" class="auth-link-btn" id="authForgotLink">Forgot password?</button>
+      </div>
+
+      <div class="auth-consent" id="authConsentGroup" hidden>
+        <input type="checkbox" id="authConsent" required />
+        <label for="authConsent">I am 18 or older and agree to the <a href="#terms" target="_blank" rel="noopener noreferrer">Terms of Use</a> and <a href="#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a></label>
       </div>
 
       <!-- New password fields (Set new password / recovery view) -->

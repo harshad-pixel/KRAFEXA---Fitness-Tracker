@@ -4,6 +4,7 @@
 
 const SUPABASE_URL = 'https://ntxqwojhsaxubquhdfzi.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_hc960vuEjjelT7Dpef4YIw_UeCeP1QM';
+const APP_NAME = 'KRAFEXA';
 const SUPPORT_EMAIL = 'krafexa.fitnesstracker@gmail.com';
 
 // supabase-js v2 UMD build exposes the factory on window.supabase.
@@ -18,7 +19,7 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 var PROTECTED_PAGES = ['log', 'today', 'history', 'progress'];
 
 // Pages that are always public
-var PUBLIC_PAGES = ['home', 'exercises', 'settings', 'help'];
+var PUBLIC_PAGES = ['home', 'exercises', 'settings', 'help', 'privacy', 'terms'];
 
 // All page keys known to the router
 var PAGE_IDS = PUBLIC_PAGES.concat(PROTECTED_PAGES);
@@ -601,11 +602,16 @@ function setAuthMode(mode) {
   var confirmPwGroup = document.getElementById('authConfirmPasswordGroup');
   var backLink       = document.getElementById('authBackToLogin');
   var submitBtn      = document.getElementById('authSubmitBtn');
+  var consentGroup   = document.getElementById('authConsentGroup');
+  var consentCheckbox = document.getElementById('authConsent');
 
   var isLogin    = (mode === 'login');
   var isSignup   = (mode === 'signup');
   var isReset    = (mode === 'reset');
   var isRecovery = (mode === 'recovery');
+
+  consentCheckbox.checked = false;
+  consentGroup.hidden = !isSignup;
 
   // Toggle visibility of view-specific controls
   closeBtn.hidden       = isRecovery;
@@ -629,7 +635,7 @@ function setAuthMode(mode) {
   } else if (isSignup) {
     titleEl.textContent   = 'Workout Tracker';
     taglineEl.textContent = 'Create an account to track your workouts';
-    submitBtn.disabled    = false;
+    submitBtn.disabled    = true;
     submitBtn.textContent = 'Sign up';
     document.getElementById('authPassword').autocomplete = 'new-password';
   } else if (isReset) {
@@ -652,6 +658,11 @@ document.getElementById('authModeLogin').addEventListener('click', function () {
 });
 document.getElementById('authModeSignup').addEventListener('click', function () {
   setAuthMode('signup');
+});
+document.getElementById('authConsent').addEventListener('change', function () {
+  if (authMode === 'signup') {
+    document.getElementById('authSubmitBtn').disabled = !this.checked;
+  }
 });
 
 // Forgot password & Back to log in links
@@ -822,6 +833,11 @@ document.getElementById('authSubmitBtn').addEventListener('click', async functio
   var email    = document.getElementById('authEmail').value.trim();
   var password = document.getElementById('authPassword').value;
 
+  if (authMode === 'signup' && !document.getElementById('authConsent').checked) {
+    showAuthMsg('Please agree to the Terms of Use and Privacy Policy to sign up.', true);
+    return;
+  }
+
   if (!email || !password) {
     showAuthMsg('Please enter your email and password.', true);
     return;
@@ -848,6 +864,9 @@ document.getElementById('authSubmitBtn').addEventListener('click', async functio
   // Restore button text to match current mode (in case of error)
   this.disabled    = false;
   this.textContent = (authMode === 'login') ? 'Log in' : 'Sign up';
+  if (authMode === 'signup') {
+    this.disabled = !document.getElementById('authConsent').checked;
+  }
 
   if (result.error) {
     showAuthMsg(friendlyAuthError(result.error.message), true);
@@ -3030,7 +3049,24 @@ function configureHelpContact() {
   }
 }
 
+function configurePolicyDetails() {
+  document.querySelectorAll('[data-policy-app-name]').forEach(function (name) {
+    name.textContent = APP_NAME;
+  });
+
+  document.querySelectorAll('[data-policy-contact]').forEach(function (contact) {
+    if (SUPPORT_EMAIL.trim()) {
+      contact.href = 'mailto:' + SUPPORT_EMAIL.trim();
+      contact.textContent = SUPPORT_EMAIL.trim();
+    } else {
+      contact.removeAttribute('href');
+      contact.textContent = 'the contact details on the Help page';
+    }
+  });
+}
+
 configureHelpContact();
+configurePolicyDetails();
 
 // Wire History category filter chips
 document.querySelectorAll('#historyCategoryChips .history-chip').forEach(function (chip) {
