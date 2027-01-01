@@ -82,6 +82,7 @@ var profileDeleteConfirmId = null;
 var profileDeleteConfirmTimer = null;
 var profileBackendUsernameError = '';
 var profileBackendDobError = '';
+var profileSignupUsernameErrorUserId = null;
 
 // True when the page was opened from an email confirmation redirect link (not recovery)
 var initialHash = location.hash.replace('#', '');
@@ -498,7 +499,9 @@ function updateProfileValidation() {
          !document.getElementById('profileHeightIn').validity.valid))))
     ? 'Enter a height between 50 and 260 cm.' : '';
   setProfileError('profileDisplayError', (profileTouched.display || profileSubmitAttempted) ? displayError : '');
-  setProfileError('profileUsernameError', profileBackendUsernameError ||
+  var signupUsernameError = currentUser && profileSignupUsernameErrorUserId === currentUser.id
+    ? 'Your chosen username was taken. Please choose another.' : '';
+  setProfileError('profileUsernameError', signupUsernameError || profileBackendUsernameError ||
     ((profileTouched.username || profileSubmitAttempted) ? usernameError : ''));
   setProfileError('profileDobError', profileBackendDobError ||
     ((profileTouched.dob || profileSubmitAttempted) ? dobError : ''));
@@ -570,8 +573,10 @@ function checkProfileUsername() {
 
 function populateProfileForm(profile) {
   var saved = profile || {};
+  var signupUsernameError = !profile && currentUser &&
+    profileSignupUsernameErrorUserId === currentUser.id;
   document.getElementById('profileDisplayName').value = saved.display_name || '';
-  document.getElementById('profileUsername').value = saved.username || '';
+  document.getElementById('profileUsername').value = signupUsernameError ? '' : (saved.username || '');
   document.getElementById('profileDob').value = saved.date_of_birth || '';
   document.getElementById('profileGender').value = saved.gender || '';
   setProfileHeightFromCm(saved.height_cm === null || saved.height_cm === undefined ? null : Number(saved.height_cm));
@@ -588,9 +593,9 @@ function populateProfileForm(profile) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
-  profileTouched = { display: false, username: false, dob: false, height: false };
+  profileTouched = { display: false, username: Boolean(signupUsernameError), dob: false, height: false };
   profileSubmitAttempted = false;
-  profileUsernameState = saved.username ? 'current' : '';
+  profileUsernameState = signupUsernameError ? '' : (saved.username ? 'current' : '');
   profileUsernamePending = false;
   profileBackendUsernameError = '';
   profileBackendDobError = '';
@@ -638,7 +643,11 @@ async function loadProfilePage(userId) {
     ]);
     if (token !== profileLoadToken || !currentUser || currentUser.id !== userId) { return; }
     if (results[0].error || results[1].error) { throw new Error('profile-load-failed'); }
-    currentProfile = results[0].data || null;
+    if (results[0].data) {
+      currentProfile = results[0].data;
+    } else if (!currentProfile || currentProfile.user_id !== userId) {
+      currentProfile = null;
+    }
     profileWeightRows = results[1].data || [];
     profileLoadedForUser = userId;
     populateProfileForm(currentProfile);
@@ -669,6 +678,7 @@ function resetProfileState() {
   profileDeleteConfirmId = null;
   profileBackendUsernameError = '';
   profileBackendDobError = '';
+  profileSignupUsernameErrorUserId = null;
   document.getElementById('profileLoading').hidden = true;
   document.getElementById('profileErrorBanner').hidden = true;
   document.getElementById('profileWelcomeBanner').hidden = true;
@@ -925,6 +935,9 @@ document.getElementById('profileUsername').addEventListener('input', function ()
   this.value = this.value.toLowerCase();
   profileTouched.username = true;
   profileBackendUsernameError = '';
+  if (currentUser && profileSignupUsernameErrorUserId === currentUser.id) {
+    profileSignupUsernameErrorUserId = null;
+  }
   checkProfileUsername();
 });
 document.getElementById('profileUsername').addEventListener('blur', function () {
@@ -1337,6 +1350,15 @@ var authMode = 'login';
 // Cooldown timer for the reset password button (60 seconds)
 var resetCooldownTimer = null;
 var resetCooldownRemaining = 0;
+var authSpecialView = '';
+var signupPendingEmail = '';
+var signupUsernameTimer = null;
+var signupUsernameRequest = 0;
+var signupUsernamePending = false;
+var signupUsernameStatus = '';
+var signupResendTimer = null;
+var signupResendRemaining = 0;
+var profileBootstrapSessionKey = null;
 
 // Start or update the 60-second cooldown on the "Send reset link" button
 function startResetCooldown() {
@@ -1367,15 +1389,185 @@ function updateResetButtonState() {
   }
 }
 
+function clearSignupUsernameCheck() {
+  if (signupUsernameTimer) { clearTimeout(signupUsernameTimer); }
+  signupUsernameRequest += 1;
+  signupUsernamePending = false;
+  signupUsernameStatus = '';
+  updateSignupUsernameFeedback();
+}
+
+function updateSignupUsernameFeedback() {
+  var input = document.getElementById('authUsername');
+  var value = input ? input.value.trim() : '';
+  var rules = document.getElementById('authSignupUsernameRules');
+  var availability = document.getElementById('authSignupUsernameAvailability');
+  if (!rules || !availability) { return; }
+  var valid = profileUsernameIsValid(value);
+  rules.textContent = value ? (valid ? 'Username format looks good.' :
+    'Use 3-20 lowercase letters, numbers, or underscores.') : '';
+  rules.classList.toggle('is-valid', Boolean(value && valid));
+  rules.classList.toggle('is-invalid', Boolean(value && !valid));
+  availability.textContent = signupUsernameStatus === 'available' ? 'Available' :
+    (signupUsernameStatus === 'taken' ? 'Already taken' :
+      (signupUsernameStatus === 'error' ? 'Could not check username. Try again.' : ''));
+  availability.classList.toggle('is-available', signupUsernameStatus === 'available');
+  availability.classList.toggle('is-unavailable',
+    signupUsernameStatus === 'taken' || signupUsernameStatus === 'error');
+}
+
+function isSignupFormValid() {
+  var displayName = document.getElementById('authDisplayName').value.trim();
+  var emailInput = document.getElementById('authEmail');
+  var email = emailInput.value.trim();
+  var password = document.getElementById('authPassword').value;
+  return displayName.length >= 1 && displayName.length <= 50 &&
+    profileUsernameIsValid(document.getElementById('authUsername').value.trim()) &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && emailInput.validity.valid &&
+    password.length >= 6 && document.getElementById('authConsent').checked &&
+    signupUsernameStatus === 'available' && !signupUsernamePending;
+}
+
+function updateSignupSubmitState() {
+  var displayName = document.getElementById('authDisplayName');
+  if (!displayName) { return; }
+  var displayFeedback = document.getElementById('authDisplayNameFeedback');
+  var value = displayName.value.trim();
+  displayFeedback.textContent = displayName.value && !value ? 'Enter a display name.' : '';
+  displayFeedback.classList.toggle('is-unavailable', Boolean(displayFeedback.textContent));
+  if (authMode === 'signup' && !authSpecialView) {
+    document.getElementById('authSubmitBtn').disabled = !isSignupFormValid();
+  }
+}
+
+function scheduleSignupUsernameCheck() {
+  var input = document.getElementById('authUsername');
+  var value = input.value.trim();
+  clearSignupUsernameCheck();
+  if (!profileUsernameIsValid(value)) {
+    updateSignupSubmitState();
+    return;
+  }
+  signupUsernamePending = true;
+  updateSignupUsernameFeedback();
+  updateSignupSubmitState();
+  var request = signupUsernameRequest;
+  signupUsernameTimer = setTimeout(async function () {
+    try {
+      var result = await supabaseClient.rpc('username_available_signup', { name: value });
+      if (request !== signupUsernameRequest || authMode !== 'signup' || authSpecialView) { return; }
+      signupUsernameStatus = result.error ? 'error' : (result.data ? 'available' : 'taken');
+    } catch (error) {
+      if (request !== signupUsernameRequest) { return; }
+      signupUsernameStatus = 'error';
+    }
+    signupUsernamePending = false;
+    updateSignupUsernameFeedback();
+    updateSignupSubmitState();
+  }, 400);
+}
+
+function clearSignupResendCooldown() {
+  if (signupResendTimer) { clearInterval(signupResendTimer); }
+  signupResendTimer = null;
+  signupResendRemaining = 0;
+  var button = document.getElementById('authResendSignup');
+  if (button) {
+    button.disabled = false;
+    button.textContent = 'Resend email';
+  }
+}
+
+function updateSignupResendButton() {
+  var button = document.getElementById('authResendSignup');
+  if (!button) { return; }
+  button.disabled = signupResendRemaining > 0;
+  button.textContent = signupResendRemaining > 0
+    ? 'Resend email (' + signupResendRemaining + 's)' : 'Resend email';
+}
+
+function startSignupResendCooldown() {
+  clearSignupResendCooldown();
+  signupResendRemaining = 60;
+  updateSignupResendButton();
+  signupResendTimer = setInterval(function () {
+    signupResendRemaining -= 1;
+    if (signupResendRemaining <= 0) {
+      clearSignupResendCooldown();
+    } else {
+      updateSignupResendButton();
+    }
+  }, 1000);
+}
+
+function resetAuthViewFields() {
+  clearSignupUsernameCheck();
+  clearSignupResendCooldown();
+  authSpecialView = '';
+  signupPendingEmail = '';
+  document.getElementById('authDisplayName').value = '';
+  document.getElementById('authUsername').value = '';
+  document.getElementById('authEmail').value = '';
+  document.getElementById('authPassword').value = '';
+  document.getElementById('authNewPassword').value = '';
+  document.getElementById('authConfirmPassword').value = '';
+  document.getElementById('authConsent').checked = false;
+  document.getElementById('authDisplayNameFeedback').textContent = '';
+  document.getElementById('authSignupUsernameRules').textContent = '';
+  document.getElementById('authSignupUsernameAvailability').textContent = '';
+  document.getElementById('authSignupExisting').hidden = true;
+  document.getElementById('authSignupSent').hidden = true;
+  document.getElementById('authSignupSentMessage').textContent = '';
+  document.getElementById('authSubmitBtn').hidden = false;
+  document.getElementById('authTagline').hidden = false;
+  document.getElementById('authPassword').type = 'password';
+  document.getElementById('authNewPassword').type = 'password';
+  document.getElementById('authConfirmPassword').type = 'password';
+  ['authPwToggle', 'authNewPwToggle', 'authConfirmPwToggle'].forEach(function (id) {
+    var toggle = document.getElementById(id);
+    toggle.textContent = 'Show';
+    toggle.setAttribute('aria-label', 'Show password');
+  });
+}
+
+function showSignupResultView(view, email) {
+  authMode = 'signup';
+  authSpecialView = view;
+  signupPendingEmail = email;
+  clearSignupUsernameCheck();
+  document.getElementById('authDisplayName').value = '';
+  document.getElementById('authUsername').value = '';
+  document.getElementById('authEmail').value = email;
+  document.getElementById('authPassword').value = '';
+  document.getElementById('authConsent').checked = false;
+  document.getElementById('authDisplayNameGroup').hidden = true;
+  document.getElementById('authUsernameGroup').hidden = true;
+  document.getElementById('authEmailGroup').hidden = true;
+  document.getElementById('authPasswordGroup').hidden = true;
+  document.getElementById('authConsentGroup').hidden = true;
+  document.getElementById('authNewPasswordGroup').hidden = true;
+  document.getElementById('authConfirmPasswordGroup').hidden = true;
+  document.getElementById('authBackToLogin').hidden = true;
+  document.getElementById('authToggle').hidden = true;
+  document.getElementById('authSubmitBtn').hidden = true;
+  document.getElementById('authTagline').hidden = true;
+  document.getElementById('authSignupExisting').hidden = view !== 'existing';
+  document.getElementById('authSignupSent').hidden = view !== 'sent';
+  if (view === 'sent') {
+    document.getElementById('authSignupSentMessage').textContent =
+      'We sent a confirmation link to ' + email + '. Open it to finish creating your account.';
+  }
+  hideAuthMsg();
+  document.getElementById(view === 'existing' ? 'authExistingLogin' : 'authResendSignup').focus();
+}
+
 // Open the auth popup. destinationPage is the protected page they asked
 // for, or null if they just clicked "Log in" from a public page.
 function openAuthModal(destinationPage) {
   authDestinationPage = destinationPage;
 
-  // Reset to login mode and clear fields / messages each time
+  // Reset to login mode and clear fields / messages each time.
   setAuthMode('login');
-  document.getElementById('authEmail').value    = '';
-  document.getElementById('authPassword').value = '';
   hideAuthMsg();
 
   // Show the popup, lock main content scrolling, focus the email field
@@ -1404,6 +1596,7 @@ function closeAuthModal(cancelled) {
 // Switch the popup between 'login', 'signup', 'reset', and 'recovery' views.
 function setAuthMode(mode) {
   authMode = mode;
+  resetAuthViewFields();
 
   var titleEl        = document.getElementById('authModalTitle');
   var taglineEl      = document.getElementById('authTagline');
@@ -1413,6 +1606,8 @@ function setAuthMode(mode) {
   var signupToggle   = document.getElementById('authModeSignup');
   var emailGroup     = document.getElementById('authEmailGroup');
   var passwordGroup  = document.getElementById('authPasswordGroup');
+  var displayNameGroup = document.getElementById('authDisplayNameGroup');
+  var usernameGroup = document.getElementById('authUsernameGroup');
   var forgotLink     = document.getElementById('authForgotLink');
   var newPwGroup     = document.getElementById('authNewPasswordGroup');
   var confirmPwGroup = document.getElementById('authConfirmPasswordGroup');
@@ -1428,6 +1623,12 @@ function setAuthMode(mode) {
 
   consentCheckbox.checked = false;
   consentGroup.hidden = !isSignup;
+  displayNameGroup.hidden = !isSignup;
+  usernameGroup.hidden = !isSignup;
+  document.getElementById('authSignupExisting').hidden = true;
+  document.getElementById('authSignupSent').hidden = true;
+  submitBtn.hidden = false;
+  taglineEl.hidden = false;
 
   // Toggle visibility of view-specific controls
   closeBtn.hidden       = isRecovery;
@@ -1466,6 +1667,8 @@ function setAuthMode(mode) {
   }
 
   hideAuthMsg();
+  updateSignupUsernameFeedback();
+  updateSignupSubmitState();
 }
 
 // Mode toggle buttons
@@ -1476,10 +1679,16 @@ document.getElementById('authModeSignup').addEventListener('click', function () 
   setAuthMode('signup');
 });
 document.getElementById('authConsent').addEventListener('change', function () {
-  if (authMode === 'signup') {
-    document.getElementById('authSubmitBtn').disabled = !this.checked;
-  }
+  updateSignupSubmitState();
 });
+
+document.getElementById('authDisplayName').addEventListener('input', updateSignupSubmitState);
+document.getElementById('authUsername').addEventListener('input', function () {
+  this.value = this.value.toLowerCase();
+  scheduleSignupUsernameCheck();
+});
+document.getElementById('authEmail').addEventListener('input', updateSignupSubmitState);
+document.getElementById('authPassword').addEventListener('input', updateSignupSubmitState);
 
 // Forgot password & Back to log in links
 document.getElementById('authForgotLink').addEventListener('click', function () {
@@ -1489,6 +1698,47 @@ document.getElementById('authForgotLink').addEventListener('click', function () 
 document.getElementById('authBackToLogin').addEventListener('click', function () {
   setAuthMode('login');
   document.getElementById('authEmail').focus();
+});
+document.getElementById('authExistingLogin').addEventListener('click', function () {
+  var email = signupPendingEmail;
+  setAuthMode('login');
+  document.getElementById('authEmail').value = email;
+  document.getElementById('authEmail').focus();
+});
+document.getElementById('authExistingForgot').addEventListener('click', function () {
+  var email = signupPendingEmail;
+  setAuthMode('reset');
+  document.getElementById('authEmail').value = email;
+  document.getElementById('authEmail').focus();
+});
+document.getElementById('authDifferentSignupEmail').addEventListener('click', function () {
+  setAuthMode('signup');
+  document.getElementById('authEmail').focus();
+});
+document.getElementById('authResendSignup').addEventListener('click', async function () {
+  if (!signupPendingEmail || signupResendRemaining > 0) { return; }
+  var button = this;
+  button.disabled = true;
+  button.textContent = 'Please wait...';
+  hideAuthMsg();
+  try {
+    var result = await supabaseClient.auth.resend({
+      type: 'signup',
+      email: signupPendingEmail,
+      options: { emailRedirectTo: window.location.origin + window.location.pathname }
+    });
+    if (result.error) {
+      button.disabled = false;
+      button.textContent = 'Resend email';
+      showAuthMsg('Could not resend your confirmation email. Please try again.', true);
+      return;
+    }
+    startSignupResendCooldown();
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = 'Resend email';
+    showAuthMsg('Could not resend your confirmation email. Please try again.', true);
+  }
 });
 
 // Reusable Show/Hide password toggle wiring
@@ -1561,6 +1811,16 @@ function friendlyAuthError(message) {
     return 'Please enter a valid email address.';
   }
   return 'Something went wrong. Please try again.';
+}
+
+function signupSignupErrorMessage(error) {
+  var message = error && typeof error.message === 'string' ? error.message.toLowerCase() : '';
+  if (message.indexOf('weak password') !== -1 ||
+      (message.indexOf('password') !== -1 &&
+       (message.indexOf('at least') !== -1 || message.indexOf('too short') !== -1))) {
+    return 'Password must be at least 6 characters.';
+  }
+  return 'Could not create your account. Please try again.';
 }
 
 // Main submit handler — runs login, signup, reset request, or password update
@@ -1647,58 +1907,144 @@ document.getElementById('authSubmitBtn').addEventListener('click', async functio
   }
 
   // -- Log in / Sign up --
+  var isSignup = authMode === 'signup';
   var email    = document.getElementById('authEmail').value.trim();
   var password = document.getElementById('authPassword').value;
+  var submitButton = this;
 
-  if (authMode === 'signup' && !document.getElementById('authConsent').checked) {
-    showAuthMsg('Please agree to the Terms of Use and Privacy Policy to sign up.', true);
+  if (isSignup && !isSignupFormValid()) {
+    updateSignupSubmitState();
     return;
   }
 
-  if (!email || !password) {
+  if (!isSignup && (!email || !password)) {
     showAuthMsg('Please enter your email and password.', true);
     return;
   }
 
-  // Loading state
-  this.disabled    = true;
-  this.textContent = 'Please wait…';
+  submitButton.disabled = true;
+  submitButton.textContent = isSignup ? 'Please wait...' : 'Please wait…';
 
-  var result;
+  if (isSignup) {
+    var displayName = document.getElementById('authDisplayName').value.trim();
+    var username = document.getElementById('authUsername').value.trim().toLowerCase();
+    var signupResult;
+    try {
+      signupResult = await supabaseClient.auth.signUp({
+        email: email,
+        password: password,
+        options: {
+          emailRedirectTo: window.location.origin + window.location.pathname,
+          data: { display_name: displayName, username: username }
+        }
+      });
+    } catch (error) {
+      submitButton.textContent = 'Sign up';
+      updateSignupSubmitState();
+      showAuthMsg(signupSignupErrorMessage(error), true);
+      return;
+    }
 
-  if (authMode === 'login') {
-    result = await supabaseClient.auth.signInWithPassword({ email: email, password: password });
-  } else {
-    result = await supabaseClient.auth.signUp({
-      email: email,
-      password: password,
-      options: {
-        emailRedirectTo: window.location.origin + window.location.pathname
-      }
-    });
+    submitButton.textContent = 'Sign up';
+    if (signupResult.error) {
+      updateSignupSubmitState();
+      showAuthMsg(signupSignupErrorMessage(signupResult.error), true);
+      return;
+    }
+    var signupUser = signupResult.data && signupResult.data.user;
+    if (signupUser && Array.isArray(signupUser.identities) && signupUser.identities.length === 0) {
+      showSignupResultView('existing', email);
+      return;
+    }
+    showSignupResultView('sent', email);
+    return;
   }
 
-  // Restore button text to match current mode (in case of error)
-  this.disabled    = false;
-  this.textContent = (authMode === 'login') ? 'Log in' : 'Sign up';
-  if (authMode === 'signup') {
-    this.disabled = !document.getElementById('authConsent').checked;
-  }
-
+  var result = await supabaseClient.auth.signInWithPassword({ email: email, password: password });
+  submitButton.disabled = false;
+  submitButton.textContent = 'Log in';
   if (result.error) {
     showAuthMsg(friendlyAuthError(result.error.message), true);
     return;
   }
-
-  // Sign-up with email confirmation pending — no session yet
-  if (authMode === 'signup' && !result.data.session) {
-    showAuthMsg('Check your email to confirm your account.', false);
-    return;
-  }
-
-  // Success — onAuthStateChange fires → handleAuthChange() takes over
-  // (closes the popup and navigates to the destination)
+  // Success — onAuthStateChange fires and takes over.
 });
+
+function updateLoadedProfile(userId) {
+  if (currentUser && currentUser.id === userId && profileLoadedForUser === userId &&
+      !document.getElementById('page-profile').hidden && currentProfile) {
+    populateProfileForm(currentProfile);
+    document.getElementById('profileLoading').hidden = true;
+    document.getElementById('profileContent').hidden = false;
+    document.getElementById('profileWelcomeBanner').hidden = true;
+  }
+}
+
+function isProfileBootstrapValidationError(error) {
+  return error && ['23514', '23502', '22001', '22003'].indexOf(error.code) !== -1;
+}
+
+async function initializeSignedInProfile(user, session) {
+  var sessionKey = user.id + ':' + (session && session.expires_at ? session.expires_at : 'active');
+  if (profileBootstrapSessionKey === sessionKey) { return; }
+  profileBootstrapSessionKey = sessionKey;
+
+  try {
+    var profileResult = await supabaseClient.from('profiles')
+      .select('user_id, display_name, username, date_of_birth, height_cm, gender, goal, experience')
+      .eq('user_id', user.id).maybeSingle();
+    if (!currentUser || currentUser.id !== user.id) { return; }
+    if (profileResult.error) {
+      showConfirmNotice('Could not load your profile. Please visit My profile to try again.', true);
+      return;
+    }
+    if (profileResult.data) {
+      currentProfile = profileResult.data;
+      updateLoadedProfile(user.id);
+      return;
+    }
+
+    var metadata = user.user_metadata || {};
+    var displayName = typeof metadata.display_name === 'string' ? metadata.display_name.trim() : '';
+    var username = typeof metadata.username === 'string' ? metadata.username : '';
+    if (displayName.length < 1 || displayName.length > 50 || !profileUsernameIsValid(username)) {
+      return;
+    }
+
+    var createResult = await supabaseClient.from('profiles').upsert({
+      user_id: user.id,
+      display_name: displayName,
+      username: username
+    }, { onConflict: 'user_id' });
+    if (!currentUser || currentUser.id !== user.id) { return; }
+    if (createResult.error) {
+      if (createResult.error.code === '23505' || isProfileBootstrapValidationError(createResult.error)) {
+        currentProfile = null;
+        profileLoadedForUser = null;
+        profileSignupUsernameErrorUserId = user.id;
+        navigateTo('profile');
+      } else {
+        showConfirmNotice('Could not set up your profile. Please visit My profile to try again.', true);
+      }
+      return;
+    }
+    currentProfile = {
+      user_id: user.id,
+      display_name: displayName,
+      username: username,
+      date_of_birth: null,
+      height_cm: null,
+      gender: null,
+      goal: null,
+      experience: null
+    };
+    updateLoadedProfile(user.id);
+  } catch (error) {
+    if (currentUser && currentUser.id === user.id) {
+      showConfirmNotice('Could not set up your profile. Please visit My profile to try again.', true);
+    }
+  }
+}
 
 // =============================================================
 // -- Auth state handling --
@@ -1707,6 +2053,7 @@ document.getElementById('authSubmitBtn').addEventListener('click', async functio
 // Called whenever the session changes (login, logout, page reload).
 // This is the single place that reacts to auth state.
 function handleAuthChange(user, authEvent) {
+  if (!user) { profileBootstrapSessionKey = null; }
   if (!user || !currentUser || currentUser.id !== user.id) {
     resetProfileState();
   }
@@ -1770,6 +2117,10 @@ function handleAuthChange(user, authEvent) {
 // Supabase listener — fires on every auth event and once on page load
 supabaseClient.auth.onAuthStateChange(function (event, session) {
   var hash = location.hash.replace('#', '');
+
+  if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session && !accountDeletionInProgress) {
+    initializeSignedInProfile(session.user, session);
+  }
 
   if (event === 'PASSWORD_RECOVERY') {
     isRecoveryMode = true;
