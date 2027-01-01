@@ -16,7 +16,7 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // =============================================================
 
 // Pages that require a logged-in session
-var PROTECTED_PAGES = ['log', 'today', 'history', 'progress'];
+var PROTECTED_PAGES = ['log', 'today', 'history', 'progress', 'profile'];
 
 // Pages that are always public
 var PUBLIC_PAGES = ['home', 'exercises', 'settings', 'help', 'privacy', 'terms'];
@@ -61,6 +61,27 @@ var settingsUnitSavedTimer = null;
 var accountDeletionInProgress = false;
 var accountDeletedNoticeTimer = null;
 var helpSearchDebounceTimer = null;
+var currentProfile = null;
+var profileLoadedForUser = null;
+var profileLoadToken = 0;
+var profileUsernameTimer = null;
+var profileUsernameRequest = 0;
+var profileUsernameState = '';
+var profileUsernamePending = false;
+var profileWeightRows = [];
+var profileWeightUnit = loadProfileWeightUnit();
+var profileHeightUnit = localStorage.getItem('heightUnit') === 'ft' ? 'ft' : 'cm';
+// Keep the stored centimetres unchanged when the display unit alone is toggled.
+var profileHeightCanonicalCm = null;
+var profileHeightTouched = false;
+var profileSavedSnapshot = '';
+var profileTouched = { display: false, username: false, dob: false, height: false };
+var profileSubmitAttempted = false;
+var profileSaveNoticeTimer = null;
+var profileDeleteConfirmId = null;
+var profileDeleteConfirmTimer = null;
+var profileBackendUsernameError = '';
+var profileBackendDobError = '';
 
 // True when the page was opened from an email confirmation redirect link (not recovery)
 var initialHash = location.hash.replace('#', '');
@@ -153,6 +174,7 @@ function navigateTo(page) {
 
   if (page === 'settings') { renderSettings(currentUser); }
   if (page === 'home') { renderHome(); }
+  if (page === 'profile') { renderProfile(currentUser); }
 
   document.getElementById('mainContent').scrollTop = 0;
 
@@ -327,6 +349,649 @@ function renderSettings(user) {
     success.hidden = true;
   }
 }
+
+function loadProfileWeightUnit() {
+  return localStorage.getItem(UNIT_KEY) === 'lbs' ? 'lbs' : 'kg';
+}
+
+function localDateString(date) {
+  return date.getFullYear() + '-' +
+    String(date.getMonth() + 1).padStart(2, '0') + '-' +
+    String(date.getDate()).padStart(2, '0');
+}
+
+function parseProfileDate(value) {
+  // Parse local date components directly so YYYY-MM-DD never shifts by timezone.
+  var parts = String(value || '').split('-');
+  if (parts.length !== 3 || !/^\d{4}$/.test(parts[0]) ||
+      !/^\d{2}$/.test(parts[1]) || !/^\d{2}$/.test(parts[2])) { return null; }
+  var year = Number(parts[0]);
+  var month = Number(parts[1]);
+  var day = Number(parts[2]);
+  var date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+    ? date : null;
+}
+
+function formatProfileDate(value) {
+  var date = parseProfileDate(value);
+  return date ? date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+}
+
+function profileAge(value) {
+  var birthday = parseProfileDate(value);
+  if (!birthday) { return null; }
+  var today = new Date();
+  var age = today.getFullYear() - birthday.getFullYear();
+  if (today.getMonth() < birthday.getMonth() ||
+      (today.getMonth() === birthday.getMonth() && today.getDate() < birthday.getDate())) { age -= 1; }
+  return age;
+}
+
+function profileUsernameIsValid(value) {
+  return /^[a-z0-9_]{3,20}$/.test(value);
+}
+
+function setProfileError(id, text) {
+  var element = document.getElementById(id);
+  element.textContent = text || '';
+  element.hidden = !text;
+}
+
+function profileHeightCm() {
+  if (!profileHeightTouched) { return profileHeightCanonicalCm; }
+  if (profileHeightUnit === 'cm') {
+    var cmValue = document.getElementById('profileHeightCm').value;
+    return cmValue === '' ? null : Number(cmValue);
+  }
+  var feetValue = document.getElementById('profileHeightFt').value;
+  var inchesValue = document.getElementById('profileHeightIn').value;
+  if (feetValue === '' && inchesValue === '') { return null; }
+  return (Number(feetValue || 0) * 12 + Number(inchesValue || 0)) * 2.54;
+}
+
+function collectProfileForm() {
+  var height = profileHeightCm();
+  var goal = document.querySelector('#profileGoalChips button.active');
+  var experience = document.querySelector('#profileExperience button.active');
+  return {
+    display_name: document.getElementById('profileDisplayName').value.trim(),
+    username: document.getElementById('profileUsername').value.trim(),
+    date_of_birth: document.getElementById('profileDob').value || null,
+    height_cm: height === null ? null : Math.round(height * 10) / 10,
+    gender: document.getElementById('profileGender').value || null,
+    goal: goal ? goal.dataset.value : null,
+    experience: experience ? experience.dataset.value : null
+  };
+}
+
+function profileSnapshot(values) {
+  return JSON.stringify(values);
+}
+
+function updateProfilePreview() {
+  var name = document.getElementById('profileDisplayName').value.trim();
+  var username = document.getElementById('profileUsername').value.trim();
+  var email = currentUser && currentUser.email ? currentUser.email : '';
+  var basis = name || username || email;
+  var words = name.trim().split(/\s+/).filter(Boolean);
+  var initials = name && words.length > 1 ? words[0].charAt(0) + words[1].charAt(0) : basis.charAt(0);
+  document.getElementById('profileAvatar').textContent = initials.toUpperCase();
+  document.getElementById('profileDisplayPreview').textContent = name || username || 'Your profile';
+  document.getElementById('profileUsernamePreview').textContent = username ? '@' + username : '';
+}
+
+function syncProfileUnitButtons(container, value, dataName) {
+  container.querySelectorAll('.log-seg-btn').forEach(function (button) {
+    var active = button.dataset[dataName] === value;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function syncProfileHeightFields() {
+  document.getElementById('profileHeightCmWrap').hidden = profileHeightUnit !== 'cm';
+  document.getElementById('profileHeightFtWrap').hidden = profileHeightUnit !== 'ft';
+  syncProfileUnitButtons(document.getElementById('profileHeightUnit'), profileHeightUnit, 'unit');
+}
+
+function setProfileHeightFromCm(value) {
+  document.getElementById('profileHeightCm').value = value === null ? '' : String(value);
+  if (value === null) {
+    document.getElementById('profileHeightFt').value = '';
+    document.getElementById('profileHeightIn').value = '';
+    return;
+  }
+  var totalInches = value / 2.54;
+  var feet = Math.floor(totalInches / 12);
+  var inches = Math.round((totalInches - feet * 12) * 10) / 10;
+  if (inches >= 12) { feet += 1; inches = 0; }
+  document.getElementById('profileHeightFt').value = String(feet);
+  document.getElementById('profileHeightIn').value = String(inches);
+}
+
+function updateProfileDob() {
+  var age = profileAge(document.getElementById('profileDob').value);
+  document.getElementById('profileAge').textContent = age === null ? '' : 'Age ' + age;
+}
+
+function updateProfileValidation() {
+  var values = collectProfileForm();
+  var displayError = !values.display_name ? 'Enter a display name.' :
+    (values.display_name.length > 50 ? 'Display name must be 50 characters or fewer.' : '');
+  var usernameError = !values.username ? 'Enter a username.' :
+    (!profileUsernameIsValid(values.username) ?
+      'Use 3-20 lowercase letters, numbers, or underscores.' : '');
+  var age = values.date_of_birth ? profileAge(values.date_of_birth) : null;
+  var dobError = values.date_of_birth && (!parseProfileDate(values.date_of_birth) || age < 18)
+    ? 'You must be 18 or older.' : '';
+  var rawHeight = profileHeightCm();
+  var heightInput = profileHeightUnit === 'cm'
+    ? document.getElementById('profileHeightCm')
+    : document.getElementById('profileHeightFt');
+  var heightInputInvalid = heightInput.validity.badInput ||
+    (profileHeightUnit === 'ft' && document.getElementById('profileHeightIn').validity.badInput);
+  var heightError = heightInputInvalid || (rawHeight !== null && (!Number.isFinite(rawHeight) || rawHeight < 50 || rawHeight > 260 ||
+      (profileHeightUnit === 'cm' && !document.getElementById('profileHeightCm').validity.valid) ||
+      (profileHeightUnit === 'ft' &&
+        (!document.getElementById('profileHeightFt').validity.valid ||
+         !document.getElementById('profileHeightIn').validity.valid))))
+    ? 'Enter a height between 50 and 260 cm.' : '';
+  setProfileError('profileDisplayError', (profileTouched.display || profileSubmitAttempted) ? displayError : '');
+  setProfileError('profileUsernameError', profileBackendUsernameError ||
+    ((profileTouched.username || profileSubmitAttempted) ? usernameError : ''));
+  setProfileError('profileDobError', profileBackendDobError ||
+    ((profileTouched.dob || profileSubmitAttempted) ? dobError : ''));
+  setProfileError('profileHeightError',
+    (profileTouched.height || profileSubmitAttempted) ? heightError : '');
+  var valid = !displayError && !usernameError && !dobError && !heightError &&
+    !profileBackendUsernameError && !profileBackendDobError &&
+    !profileUsernamePending && profileUsernameState !== 'taken' && profileUsernameState !== 'error';
+  var changed = profileSnapshot(values) !== profileSavedSnapshot;
+  document.getElementById('profileSaveButton').disabled = !changed || !valid;
+  updateProfilePreview();
+  updateProfileDob();
+  return { valid: valid, values: values };
+}
+
+function updateProfileUsernameFeedback() {
+  var value = document.getElementById('profileUsername').value.trim();
+  var valid = profileUsernameIsValid(value);
+  var rules = document.getElementById('profileUsernameRules');
+  rules.textContent = value ? (valid ? 'Username format looks good.' :
+    'Use 3-20 lowercase letters, numbers, or underscores.') : '';
+  rules.classList.toggle('is-valid', Boolean(value && valid));
+  rules.classList.toggle('is-invalid', Boolean(value && !valid));
+  var availability = document.getElementById('profileUsernameAvailability');
+  availability.textContent = profileUsernameState === 'available' ? 'Available' :
+    (profileUsernameState === 'taken' ? 'Already taken' :
+      (profileUsernameState === 'error' ? 'Could not check username.' : ''));
+  availability.classList.toggle('is-available', profileUsernameState === 'available');
+  availability.classList.toggle('is-unavailable',
+    profileUsernameState === 'taken' || profileUsernameState === 'error');
+}
+
+function checkProfileUsername() {
+  var value = document.getElementById('profileUsername').value.trim();
+  if (profileUsernameTimer) { clearTimeout(profileUsernameTimer); }
+  profileUsernameRequest += 1;
+  profileUsernamePending = false;
+  if (!profileUsernameIsValid(value)) {
+    profileUsernameState = '';
+    updateProfileUsernameFeedback();
+    updateProfileValidation();
+    return;
+  }
+  if (currentProfile && value === currentProfile.username) {
+    profileUsernameState = 'current';
+    updateProfileUsernameFeedback();
+    updateProfileValidation();
+    return;
+  }
+  profileUsernamePending = true;
+  profileUsernameState = '';
+  updateProfileUsernameFeedback();
+  updateProfileValidation();
+  var request = profileUsernameRequest;
+  profileUsernameTimer = setTimeout(async function () {
+    try {
+      var result = await supabaseClient.rpc('username_available', { name: value });
+      if (request !== profileUsernameRequest || !currentUser || currentUser.id !== profileLoadedForUser) { return; }
+      profileUsernameState = result.error ? 'error' : (result.data ? 'available' : 'taken');
+    } catch (error) {
+      if (request !== profileUsernameRequest) { return; }
+      profileUsernameState = 'error';
+    }
+    profileUsernamePending = false;
+    updateProfileUsernameFeedback();
+    updateProfileValidation();
+  }, 400);
+}
+
+function populateProfileForm(profile) {
+  var saved = profile || {};
+  document.getElementById('profileDisplayName').value = saved.display_name || '';
+  document.getElementById('profileUsername').value = saved.username || '';
+  document.getElementById('profileDob').value = saved.date_of_birth || '';
+  document.getElementById('profileGender').value = saved.gender || '';
+  setProfileHeightFromCm(saved.height_cm === null || saved.height_cm === undefined ? null : Number(saved.height_cm));
+  profileHeightCanonicalCm = saved.height_cm === null || saved.height_cm === undefined
+    ? null : Math.round(Number(saved.height_cm) * 10) / 10;
+  profileHeightTouched = false;
+  document.querySelectorAll('#profileGoalChips button').forEach(function (button) {
+    var active = button.dataset.value === saved.goal;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  document.querySelectorAll('#profileExperience button').forEach(function (button) {
+    var active = button.dataset.value === saved.experience;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  profileTouched = { display: false, username: false, dob: false, height: false };
+  profileSubmitAttempted = false;
+  profileUsernameState = saved.username ? 'current' : '';
+  profileUsernamePending = false;
+  profileBackendUsernameError = '';
+  profileBackendDobError = '';
+  profileSavedSnapshot = profileSnapshot(collectProfileForm());
+  var maxBirthDate = new Date();
+  maxBirthDate.setFullYear(maxBirthDate.getFullYear() - 18);
+  document.getElementById('profileDob').max = localDateString(maxBirthDate);
+  document.getElementById('profileWeightDate').value = localDateString(new Date());
+  document.getElementById('profileWeightDate').max = localDateString(new Date());
+  profileWeightUnit = loadProfileWeightUnit();
+  syncProfileHeightFields();
+  syncProfileWeightUnit();
+  updateProfileUsernameFeedback();
+  updateProfileValidation();
+  updateProfileWeights();
+}
+
+function renderProfile(user) {
+  if (!user) { return; }
+  document.getElementById('profileLoading').hidden = false;
+  document.getElementById('profileErrorBanner').hidden = true;
+  document.getElementById('profileContent').hidden = true;
+  document.getElementById('profileWelcomeBanner').hidden = true;
+  if (profileLoadedForUser === user.id) {
+    document.getElementById('profileLoading').hidden = true;
+    document.getElementById('profileContent').hidden = false;
+    document.getElementById('profileWelcomeBanner').hidden = Boolean(currentProfile);
+    return;
+  }
+  loadProfilePage(user.id);
+}
+
+async function loadProfilePage(userId) {
+  var token = ++profileLoadToken;
+  try {
+    var results = await Promise.all([
+      supabaseClient.from('profiles')
+        .select('user_id, display_name, username, date_of_birth, height_cm, gender, goal, experience')
+        .eq('user_id', userId).maybeSingle(),
+      supabaseClient.from('body_weights')
+        .select('id, entry_date, weight_kg')
+        .eq('user_id', userId)
+        .order('entry_date', { ascending: false })
+        .limit(5)
+    ]);
+    if (token !== profileLoadToken || !currentUser || currentUser.id !== userId) { return; }
+    if (results[0].error || results[1].error) { throw new Error('profile-load-failed'); }
+    currentProfile = results[0].data || null;
+    profileWeightRows = results[1].data || [];
+    profileLoadedForUser = userId;
+    populateProfileForm(currentProfile);
+    document.getElementById('profileLoading').hidden = true;
+    document.getElementById('profileContent').hidden = false;
+    document.getElementById('profileWelcomeBanner').hidden = Boolean(currentProfile);
+    if (!currentProfile) {
+      document.getElementById('profileWelcomeBanner').textContent =
+        'Welcome! Choose a display name and username to set up your profile.';
+    }
+  } catch (error) {
+    if (token !== profileLoadToken || !currentUser || currentUser.id !== userId) { return; }
+    document.getElementById('profileLoading').hidden = true;
+    document.getElementById('profileErrorBanner').hidden = false;
+  }
+}
+
+function resetProfileState() {
+  profileLoadToken += 1;
+  currentProfile = null;
+  profileLoadedForUser = null;
+  profileWeightRows = [];
+  profileUsernameRequest += 1;
+  profileUsernamePending = false;
+  if (profileUsernameTimer) { clearTimeout(profileUsernameTimer); }
+  if (profileDeleteConfirmTimer) { clearTimeout(profileDeleteConfirmTimer); }
+  if (profileSaveNoticeTimer) { clearTimeout(profileSaveNoticeTimer); }
+  profileDeleteConfirmId = null;
+  profileBackendUsernameError = '';
+  profileBackendDobError = '';
+  document.getElementById('profileLoading').hidden = true;
+  document.getElementById('profileErrorBanner').hidden = true;
+  document.getElementById('profileWelcomeBanner').hidden = true;
+  document.getElementById('profileContent').hidden = true;
+  document.getElementById('profileDisplayName').value = '';
+  document.getElementById('profileUsername').value = '';
+  document.getElementById('profileDob').value = '';
+  document.getElementById('profileGender').value = '';
+  document.getElementById('profileHeightCm').value = '';
+  document.getElementById('profileHeightFt').value = '';
+  document.getElementById('profileHeightIn').value = '';
+  profileHeightCanonicalCm = null;
+  profileHeightTouched = false;
+  document.getElementById('profileWeightInput').value = '';
+  document.getElementById('profileWeightDate').value = '';
+  document.getElementById('profileWeightList').replaceChildren();
+  document.getElementById('profileWeightLatest').replaceChildren();
+  ['profileDisplayError', 'profileUsernameError', 'profileDobError', 'profileHeightError',
+    'profileFormError', 'profileWeightError', 'profileSavedNotice'].forEach(function (id) {
+    setProfileError(id, '');
+  });
+  profileSavedSnapshot = '';
+  document.getElementById('profileSaveButton').disabled = true;
+  document.getElementById('profileSaveButton').textContent = 'Save profile';
+}
+
+function syncProfileWeightUnit() {
+  syncProfileUnitButtons(document.getElementById('profileWeightUnit'), profileWeightUnit, 'unit');
+  var input = document.getElementById('profileWeightInput');
+  input.min = profileWeightUnit === 'kg' ? '20' : '44';
+  input.max = profileWeightUnit === 'kg' ? '500' : '1100';
+  input.placeholder = profileWeightUnit === 'kg' ? 'e.g. 68.5' : 'e.g. 150';
+  document.getElementById('profileWeightInputUnit').textContent = profileWeightUnit;
+}
+
+function formatProfileWeight(kg) {
+  var value = Number(kg);
+  if (profileWeightUnit === 'lbs') { value *= 2.20462; }
+  return (Math.round(value * 10) / 10).toFixed(1);
+}
+
+function updateProfileWeights() {
+  var latest = document.getElementById('profileWeightLatest');
+  var list = document.getElementById('profileWeightList');
+  latest.replaceChildren();
+  list.replaceChildren();
+  if (!profileWeightRows.length) {
+    latest.textContent = 'No weight logged yet';
+    list.textContent = 'No recent entries.';
+    return;
+  }
+  var latestValue = document.createElement('strong');
+  latestValue.className = 'profile-weight-number';
+  latestValue.textContent = formatProfileWeight(profileWeightRows[0].weight_kg) + ' ' + profileWeightUnit;
+  var latestDate = document.createElement('span');
+  latestDate.className = 'profile-weight-date';
+  latestDate.textContent = formatProfileDate(profileWeightRows[0].entry_date);
+  latest.appendChild(latestValue);
+  latest.appendChild(latestDate);
+  profileWeightRows.forEach(function (entry) {
+    var row = document.createElement('div');
+    row.className = 'profile-weight-row';
+    var date = document.createElement('span');
+    date.textContent = formatProfileDate(entry.entry_date);
+    var value = document.createElement('strong');
+    value.textContent = formatProfileWeight(entry.weight_kg) + ' ' + profileWeightUnit;
+    var remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'profile-delete-weight';
+    remove.dataset.weightId = String(entry.id);
+    remove.setAttribute('aria-label', 'Delete weight for ' + formatProfileDate(entry.entry_date));
+    if (profileDeleteConfirmId === String(entry.id)) {
+      remove.textContent = 'Tap again to confirm';
+    } else {
+      var icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      icon.setAttribute('width', '18');
+      icon.setAttribute('height', '18');
+      icon.setAttribute('viewBox', '0 0 24 24');
+      icon.setAttribute('fill', 'none');
+      icon.setAttribute('stroke', 'currentColor');
+      icon.setAttribute('stroke-width', '2');
+      icon.setAttribute('stroke-linecap', 'round');
+      icon.setAttribute('stroke-linejoin', 'round');
+      icon.setAttribute('aria-hidden', 'true');
+      var lid = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      lid.setAttribute('d', 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6');
+      var bars = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      bars.setAttribute('d', 'M10 11v5M14 11v5');
+      icon.appendChild(lid);
+      icon.appendChild(bars);
+      remove.appendChild(icon);
+    }
+    row.appendChild(date);
+    row.appendChild(value);
+    row.appendChild(remove);
+    list.appendChild(row);
+  });
+}
+
+async function saveProfile() {
+  profileSubmitAttempted = true;
+  var validation = updateProfileValidation();
+  if (!validation.valid) { return; }
+  var button = document.getElementById('profileSaveButton');
+  var payload = {
+    user_id: currentUser.id,
+    display_name: validation.values.display_name,
+    username: validation.values.username,
+    date_of_birth: validation.values.date_of_birth,
+    height_cm: validation.values.height_cm,
+    gender: validation.values.gender,
+    goal: validation.values.goal,
+    experience: validation.values.experience
+  };
+  button.disabled = true;
+  button.textContent = 'Saving...';
+  setProfileError('profileFormError', '');
+  setProfileError('profileSavedNotice', '');
+  try {
+    var result = await supabaseClient.from('profiles').upsert(payload, { onConflict: 'user_id' });
+    if (!currentUser || currentUser.id !== payload.user_id) { return; }
+    if (result.error) {
+      if (result.error.code === '23505') {
+        profileUsernameState = 'taken';
+        profileBackendUsernameError = 'That username is taken.';
+        updateProfileUsernameFeedback();
+      } else if (result.error.code === '23514' || /age|adult|18/i.test(result.error.message || '')) {
+        profileBackendDobError = 'You must be 18 or older.';
+      } else {
+        setProfileError('profileFormError', 'Could not save your profile. Please try again.');
+      }
+      return;
+    }
+    currentProfile = {
+      user_id: payload.user_id,
+      display_name: payload.display_name,
+      username: payload.username,
+      date_of_birth: payload.date_of_birth,
+      height_cm: payload.height_cm,
+      gender: payload.gender,
+      goal: payload.goal,
+      experience: payload.experience
+    };
+    profileHeightCanonicalCm = payload.height_cm;
+    profileHeightTouched = false;
+    profileLoadedForUser = currentUser.id;
+    profileUsernameState = 'current';
+    profileBackendUsernameError = '';
+    profileBackendDobError = '';
+    profileSavedSnapshot = profileSnapshot(validation.values);
+    document.getElementById('profileWelcomeBanner').hidden = true;
+    setProfileError('profileSavedNotice', 'Profile saved');
+    if (profileSaveNoticeTimer) { clearTimeout(profileSaveNoticeTimer); }
+    profileSaveNoticeTimer = setTimeout(function () {
+      setProfileError('profileSavedNotice', '');
+    }, 2000);
+    updateProfileUsernameFeedback();
+    updateProfilePreview();
+  } catch (error) {
+    setProfileError('profileFormError', 'Could not save your profile. Please try again.');
+  } finally {
+    button.textContent = 'Save profile';
+    updateProfileValidation();
+  }
+}
+
+async function refreshProfileWeights(userId) {
+  var result = await supabaseClient.from('body_weights')
+    .select('id, entry_date, weight_kg')
+    .eq('user_id', userId)
+    .order('entry_date', { ascending: false })
+    .limit(5);
+  if (result.error) { throw new Error('weight-load-failed'); }
+  if (!currentUser || currentUser.id !== userId) { return; }
+  profileWeightRows = result.data || [];
+  updateProfileWeights();
+}
+
+async function addProfileWeight() {
+  var userId = currentUser.id;
+  var input = document.getElementById('profileWeightInput');
+  var date = document.getElementById('profileWeightDate').value;
+  var value = Number(input.value);
+  var today = localDateString(new Date());
+  setProfileError('profileWeightError', '');
+  if (!input.value || !input.validity.valid || !Number.isFinite(value) ||
+      !parseProfileDate(date) || date > today) {
+    setProfileError('profileWeightError', 'Could not save your weight. Please try again.');
+    return;
+  }
+  var kg = profileWeightUnit === 'lbs' ? value / 2.20462 : value;
+  var button = document.getElementById('profileAddWeight');
+  button.disabled = true;
+  try {
+    var result = await supabaseClient.from('body_weights')
+      .upsert({ user_id: userId, entry_date: date, weight_kg: kg },
+        { onConflict: 'user_id,entry_date' });
+    if (!currentUser || currentUser.id !== userId) { return; }
+    if (result.error) { throw new Error('weight-save-failed'); }
+    input.value = '';
+    await refreshProfileWeights(userId);
+  } catch (error) {
+    if (currentUser && currentUser.id === userId) {
+      setProfileError('profileWeightError', 'Could not save your weight. Please try again.');
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function deleteProfileWeight(id) {
+  if (profileDeleteConfirmId !== id) {
+    profileDeleteConfirmId = id;
+    if (profileDeleteConfirmTimer) { clearTimeout(profileDeleteConfirmTimer); }
+    profileDeleteConfirmTimer = setTimeout(function () {
+      profileDeleteConfirmId = null;
+      updateProfileWeights();
+    }, 3000);
+    updateProfileWeights();
+    return;
+  }
+  if (profileDeleteConfirmTimer) { clearTimeout(profileDeleteConfirmTimer); }
+  profileDeleteConfirmId = null;
+  var userId = currentUser.id;
+  setProfileError('profileWeightError', '');
+  try {
+    var result = await supabaseClient.from('body_weights')
+      .delete().eq('id', id).eq('user_id', userId);
+    if (!currentUser || currentUser.id !== userId) { return; }
+    if (result.error) { throw new Error('weight-delete-failed'); }
+    await refreshProfileWeights(userId);
+  } catch (error) {
+    if (currentUser && currentUser.id === userId) {
+      setProfileError('profileWeightError', 'Could not save your weight. Please try again.');
+      updateProfileWeights();
+    }
+  }
+}
+
+document.getElementById('profileRetry').addEventListener('click', function () {
+  if (!currentUser) { return; }
+  profileLoadedForUser = null;
+  renderProfile(currentUser);
+});
+
+document.getElementById('profileDisplayName').addEventListener('input', function () {
+  updateProfileValidation();
+});
+document.getElementById('profileDisplayName').addEventListener('blur', function () {
+  profileTouched.display = true;
+  updateProfileValidation();
+});
+document.getElementById('profileUsername').addEventListener('input', function () {
+  this.value = this.value.toLowerCase();
+  profileTouched.username = true;
+  profileBackendUsernameError = '';
+  checkProfileUsername();
+});
+document.getElementById('profileUsername').addEventListener('blur', function () {
+  profileTouched.username = true;
+  updateProfileValidation();
+});
+document.getElementById('profileDob').addEventListener('change', function () {
+  profileTouched.dob = true;
+  profileBackendDobError = '';
+  updateProfileValidation();
+});
+function markProfileHeightChanged() {
+  profileTouched.height = true;
+  profileHeightTouched = true;
+  updateProfileValidation();
+}
+document.getElementById('profileHeightCm').addEventListener('input', markProfileHeightChanged);
+document.getElementById('profileHeightFt').addEventListener('input', markProfileHeightChanged);
+document.getElementById('profileHeightIn').addEventListener('input', markProfileHeightChanged);
+document.getElementById('profileGender').addEventListener('change', updateProfileValidation);
+
+document.querySelectorAll('#profileHeightUnit .log-seg-btn').forEach(function (button) {
+  button.addEventListener('click', function () {
+    if (profileHeightUnit === this.dataset.unit) { return; }
+    var height = profileHeightCm();
+    profileHeightUnit = this.dataset.unit;
+    localStorage.setItem('heightUnit', profileHeightUnit);
+    setProfileHeightFromCm(height === null ? null : Math.round(height * 10) / 10);
+    syncProfileHeightFields();
+    updateProfileValidation();
+  });
+});
+
+document.querySelectorAll('#profileGoalChips button, #profileExperience button').forEach(function (button) {
+  button.addEventListener('click', function () {
+    var group = this.parentNode;
+    var wasActive = this.classList.contains('active');
+    group.querySelectorAll('button').forEach(function (choice) {
+      choice.classList.remove('active');
+      choice.setAttribute('aria-pressed', 'false');
+    });
+    if (!wasActive) {
+      this.classList.add('active');
+      this.setAttribute('aria-pressed', 'true');
+    }
+    updateProfileValidation();
+  });
+});
+
+document.getElementById('profileSaveButton').addEventListener('click', saveProfile);
+document.querySelectorAll('#profileWeightUnit .log-seg-btn').forEach(function (button) {
+  button.addEventListener('click', function () {
+    profileWeightUnit = this.dataset.unit;
+    document.getElementById('profileWeightInput').value = '';
+    syncProfileWeightUnit();
+    updateProfileWeights();
+  });
+});
+document.getElementById('profileAddWeight').addEventListener('click', addProfileWeight);
+document.getElementById('profileWeightList').addEventListener('click', function (event) {
+  var button = event.target.closest('button[data-weight-id]');
+  if (button) { deleteProfileWeight(button.dataset.weightId); }
+});
+document.getElementById('profileDropdownLink').addEventListener('click', function () {
+  document.getElementById('profileDropdown').hidden = true;
+  document.getElementById('profileBtn').setAttribute('aria-expanded', 'false');
+});
 
 function showSettingsUnitSaved() {
   var saved = document.getElementById('settingsUnitSaved');
@@ -1041,7 +1706,10 @@ document.getElementById('authSubmitBtn').addEventListener('click', async functio
 
 // Called whenever the session changes (login, logout, page reload).
 // This is the single place that reacts to auth state.
-function handleAuthChange(user) {
+function handleAuthChange(user, authEvent) {
+  if (!user || !currentUser || currentUser.id !== user.id) {
+    resetProfileState();
+  }
   currentUser = user;
   updateTopBar(user);
 
@@ -1090,7 +1758,11 @@ function handleAuthChange(user) {
     // Navigate to exercises (public) if currently on a protected page
     var current = location.hash.replace('#', '');
     if (PROTECTED_PAGES.indexOf(current) !== -1) {
-      navigateTo('exercises');
+      if (current === 'profile' && authEvent === 'INITIAL_SESSION') {
+        openAuthModal('profile');
+      } else {
+        navigateTo('exercises');
+      }
     }
   }
 }
@@ -1132,7 +1804,7 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
     return;
   }
 
-  handleAuthChange(session ? session.user : null);
+  handleAuthChange(session ? session.user : null, event);
 });
 
 // =============================================================

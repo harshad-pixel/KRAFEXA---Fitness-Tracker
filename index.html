@@ -64,6 +64,7 @@
         </button>
         <div id="profileDropdown" class="profile-dropdown" hidden>
           <span id="userEmail" class="dropdown-email"></span>
+          <a href="#profile" class="profile-dropdown-link" id="profileDropdownLink">My profile</a>
           <hr class="dropdown-divider" />
           <button type="button" class="btn-logout" id="logoutBtn">Log out</button>
         </div>
@@ -732,6 +733,168 @@
               <p class="settings-about-note">Exercise illustrations are AI-generated and may contain small inaccuracies. Check your form against a qualified source.</p>
             </section>
 
+          </div>
+        </section>
+
+        <section id="page-profile" class="page" data-page="profile" hidden>
+          <header class="profile-page-header">
+            <h1>My profile</h1>
+            <p>Only you can see this information.</p>
+          </header>
+
+          <div class="profile-page-layout">
+            <div class="profile-banner profile-welcome-banner" id="profileWelcomeBanner" hidden></div>
+            <div class="profile-banner profile-error-banner" id="profileErrorBanner" role="alert" hidden>
+              <span>Could not load your profile.</span>
+              <button type="button" id="profileRetry">Try again</button>
+            </div>
+
+            <div class="profile-skeletons" id="profileLoading" aria-label="Loading profile">
+              <div class="today-skeleton-card" aria-hidden="true">
+                <div class="today-skeleton-line med"></div>
+                <div class="today-skeleton-line short"></div>
+              </div>
+              <div class="today-skeleton-card" aria-hidden="true">
+                <div class="today-skeleton-line med"></div>
+                <div class="today-skeleton-line full"></div>
+                <div class="today-skeleton-line short"></div>
+              </div>
+              <div class="today-skeleton-card" aria-hidden="true">
+                <div class="today-skeleton-line med"></div>
+                <div class="today-skeleton-line full"></div>
+              </div>
+            </div>
+
+            <div id="profileContent" hidden>
+              <section class="log-card profile-header-card" aria-label="Profile preview">
+                <div class="profile-avatar" id="profileAvatar" aria-hidden="true"></div>
+                <div class="profile-identity">
+                  <strong id="profileDisplayPreview"></strong>
+                  <span id="profileUsernamePreview"></span>
+                </div>
+              </section>
+
+              <section class="log-card profile-card" aria-labelledby="profileBasicsTitle">
+                <h2 id="profileBasicsTitle">Basics</h2>
+                <div class="profile-field">
+                  <label for="profileDisplayName">Display name <span aria-hidden="true">*</span></label>
+                  <input type="text" id="profileDisplayName" maxlength="50" autocomplete="name" required />
+                  <p class="profile-field-error" id="profileDisplayError" hidden></p>
+                </div>
+                <div class="profile-field">
+                  <label for="profileUsername">Username <span aria-hidden="true">*</span></label>
+                  <input type="text" id="profileUsername" maxlength="20" autocomplete="username" autocapitalize="none"
+                    spellcheck="false" required />
+                  <p class="profile-helper">3-20 characters: lowercase letters, numbers, and underscores.</p>
+                  <p class="profile-rule-feedback" id="profileUsernameRules" aria-live="polite"></p>
+                  <p class="profile-availability" id="profileUsernameAvailability" aria-live="polite"></p>
+                  <p class="profile-field-error" id="profileUsernameError" hidden></p>
+                </div>
+              </section>
+
+              <section class="log-card profile-card" aria-labelledby="profileAboutTitle">
+                <h2 id="profileAboutTitle">About you</h2>
+                <div class="profile-field">
+                  <label for="profileDob">Date of birth</label>
+                  <input type="date" id="profileDob" min="1900-01-01" />
+                  <p class="profile-helper">Optional. Used to show your age. You must be 18 or older.</p>
+                  <p class="profile-age" id="profileAge" aria-live="polite"></p>
+                  <p class="profile-field-error" id="profileDobError" hidden></p>
+                </div>
+                <div class="profile-field">
+                  <span class="profile-label" id="profileHeightLabel">Height</span>
+                  <div class="profile-height-controls">
+                    <div class="log-segmented profile-toggle" id="profileHeightUnit" role="group"
+                      aria-labelledby="profileHeightLabel">
+                      <button type="button" class="log-seg-btn" data-unit="cm" aria-pressed="false">cm</button>
+                      <button type="button" class="log-seg-btn" data-unit="ft" aria-pressed="false">ft/in</button>
+                    </div>
+                    <div class="profile-height-inputs" id="profileHeightCmWrap">
+                      <label class="profile-sr-only" for="profileHeightCm">Height in centimetres</label>
+                      <input type="number" id="profileHeightCm" min="50" max="260" step="0.1" inputmode="decimal"
+                        placeholder="cm" />
+                    </div>
+                    <div class="profile-height-inputs" id="profileHeightFtWrap" hidden>
+                      <label class="profile-sr-only" for="profileHeightFt">Feet</label>
+                      <input type="number" id="profileHeightFt" min="1" max="8" step="1" inputmode="numeric"
+                        placeholder="ft" />
+                      <label class="profile-sr-only" for="profileHeightIn">Inches</label>
+                      <input type="number" id="profileHeightIn" min="0" max="11.9" step="0.1" inputmode="decimal"
+                        placeholder="in" />
+                    </div>
+                  </div>
+                  <p class="profile-helper">Optional. Add your height.</p>
+                  <p class="profile-field-error" id="profileHeightError" hidden></p>
+                </div>
+                <div class="profile-field">
+                  <label for="profileGender">Gender</label>
+                  <select id="profileGender">
+                    <option value="">Select an option</option>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                    <option value="other">Other</option>
+                    <option value="prefer_not_to_say">Prefer not to say</option>
+                  </select>
+                  <p class="profile-helper">Optional. Add this if you'd like.</p>
+                </div>
+                <p class="profile-helper profile-card-helper">Optional. Used only to personalize your stats. Only you can see it.</p>
+              </section>
+
+              <section class="log-card profile-card" aria-labelledby="profileTrainingTitle">
+                <h2 id="profileTrainingTitle">Training</h2>
+                <div class="profile-field">
+                  <span class="profile-label" id="profileGoalLabel">Goal</span>
+                  <div class="profile-choice-chips" id="profileGoalChips" role="group" aria-labelledby="profileGoalLabel">
+                    <button type="button" data-value="build_muscle" aria-pressed="false">Build muscle</button>
+                    <button type="button" data-value="lose_fat" aria-pressed="false">Lose fat</button>
+                    <button type="button" data-value="strength" aria-pressed="false">Strength</button>
+                    <button type="button" data-value="general_fitness" aria-pressed="false">General fitness</button>
+                  </div>
+                </div>
+                <div class="profile-field">
+                  <span class="profile-label" id="profileExperienceLabel">Experience</span>
+                  <div class="log-segmented profile-experience" id="profileExperience" role="group"
+                    aria-labelledby="profileExperienceLabel">
+                    <button type="button" class="log-seg-btn" data-value="beginner" aria-pressed="false">Beginner</button>
+                    <button type="button" class="log-seg-btn" data-value="intermediate" aria-pressed="false">Intermediate</button>
+                    <button type="button" class="log-seg-btn" data-value="advanced" aria-pressed="false">Advanced</button>
+                  </div>
+                </div>
+                <p class="profile-field-error" id="profileFormError" role="alert" hidden></p>
+                <p class="profile-saved-notice" id="profileSavedNotice" role="status" aria-live="polite" hidden></p>
+                <div class="profile-save-sticky">
+                  <button type="button" class="btn-save" id="profileSaveButton" disabled>Save profile</button>
+                </div>
+              </section>
+
+              <section class="log-card profile-card" aria-labelledby="profileWeightTitle">
+                <h2 id="profileWeightTitle">Body weight</h2>
+                <div class="profile-weight-latest" id="profileWeightLatest"></div>
+                <div class="profile-weight-unit-row">
+                  <span class="profile-label" id="profileWeightUnitLabel">Unit</span>
+                  <div class="log-segmented profile-toggle" id="profileWeightUnit" role="group"
+                    aria-labelledby="profileWeightUnitLabel">
+                    <button type="button" class="log-seg-btn" data-unit="kg" aria-pressed="false">kg</button>
+                    <button type="button" class="log-seg-btn" data-unit="lbs" aria-pressed="false">lbs</button>
+                  </div>
+                </div>
+                <div class="profile-weight-entry">
+                  <div class="profile-field">
+                    <label for="profileWeightInput">Weight (<span id="profileWeightInputUnit">kg</span>)</label>
+                    <input type="number" id="profileWeightInput" min="20" max="500" step="0.1" inputmode="decimal"
+                      placeholder="e.g. 68.5" />
+                  </div>
+                  <div class="profile-field">
+                    <label for="profileWeightDate">Date</label>
+                    <input type="date" id="profileWeightDate" />
+                  </div>
+                  <button type="button" class="settings-primary-btn" id="profileAddWeight">Add weight</button>
+                </div>
+                <p class="profile-field-error" id="profileWeightError" role="alert" hidden></p>
+                <h3 class="profile-recent-title">Recent entries</h3>
+                <div class="profile-weight-list" id="profileWeightList"></div>
+              </section>
+            </div>
           </div>
         </section>
 
